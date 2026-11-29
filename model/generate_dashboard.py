@@ -1219,11 +1219,17 @@ def _nar_card(df_race):
     import jra_layout as J
     g = df_race.copy()
     g["_u"] = pd.to_numeric(g["馬番"], errors="coerce")
-    g = g.sort_values("p_win", ascending=False)
-    h = g.iloc[0]
-    mks = nar_extras.marks(g)
-    tags = nar_extras.race_tags(g)
+    # 11/29: 1着率は1つに統一。オッズがあればAIとオッズを合わせた込%(一番当たる)、無ければAI。並び・印もこの順
     tot = pd.to_numeric(g["p_win"], errors="coerce").sum() or 1
+    mmv = pd.to_numeric(g.get("mm_win"), errors="coerce") if "mm_win" in g else None
+    if mmv is not None and mmv.notna().all() and mmv.sum() > 0:
+        g["_show"] = mmv / mmv.sum() * 100
+    else:
+        g["_show"] = pd.to_numeric(g["p_win"], errors="coerce") / tot * 100
+    g = g.sort_values("_show", ascending=False)
+    h = g.iloc[0]
+    mks = {int(u): m for u, m in zip(g["_u"].fillna(0), "◎○▲△☆")}
+    tags = {}
     tot3 = pd.to_numeric(g.get("p_top3"), errors="coerce").sum() if "p_top3" in g else 0
     n = len(g)
     body = ""
@@ -1239,7 +1245,7 @@ def _nar_card(df_race):
         on = pd.to_numeric(r.get("odds_now"), errors="coerce")
         od = (f'{odds:.1f}倍' + (f'<br><small class="plc">{int(nk)}番人気</small>' if pd.notna(nk) else "")
               + (f'<br><small class="sub">今{on:.1f}</small>' if pd.notna(on) and on > 0 and abs(on - odds) >= 0.05 else "")) if pd.notna(odds) and odds > 0 else '<span class="na">オッズ待ち</span>'
-        pw = float(r["p_win"]) / tot * 100
+        pw = float(r["_show"])
         p3 = (float(r["p_top3"]) / tot3 * min(3, n) * 100) if tot3 and pd.notna(r.get("p_top3")) else None
         mm = r.get("mm_win")
         mmh = (f'<br><small class="mm{" mm-hi" if pd.notna(r.get("value_ratio")) and r["value_ratio"] >= 1.15 else ""}">'
@@ -1252,7 +1258,7 @@ def _nar_card(df_race):
           <td class="c ubc">{_waku(r.get("waku"))}<b class="ubn">{u}</b></td>
           <td class="horse">{J.esc(r.get("horse_name", ""))}<br><small class="sub">{J.esc(sub)}</small></td>
           <td class="r od">{od}</td>
-          <td class="r pct"><b>{pw:.1f}</b><small>%</small>{f'<br><small class="sub">3着内{p3:.0f}%</small>' if p3 is not None else ""}{mmh}</td>
+          <td class="r pct"><b>{pw:.1f}</b><small>%</small>{f'<br><small class="sub">3着内{p3:.0f}%</small>' if p3 is not None else ""}</td>
           <td class="c">{_vt(r)}</td>
         </tr>"""
     track, rn = h["track"], int(h["race_num"])
@@ -1260,26 +1266,23 @@ def _nar_card(df_race):
     sub = f'{track} <span class="post-time">発走 {fmt(h.get("post_time"), "")}</span> <small>{J.esc(cond)}</small>'
     rid = str(h["race_id"])
     tri = nar_extras.TRI.get(rid) or {}
-    chips = (f'<p class="lockline">🔒 {LOCKED[rid]}のオッズで買い目を固定(発走{LOCK_MIN}分前)</p>' if rid in LOCKED
-             else f'<p class="lockline">買い目は発走{LOCK_MIN}分前のオッズで固定します(それまでは変わります)</p>' if rid not in PAST else "")
+    chips = (f'<p class="lockline">🔒 {LOCKED[rid]}のオッズで予想を固定(発走{LOCK_MIN}分前)</p>' if rid in LOCKED
+             else f'<p class="lockline">予想は発走{LOCK_MIN}分前のオッズで固定します(それまでは変わります)</p>' if rid not in PAST else "")
     if tri:
         inv = sum(1 / v for v in tri.values() if v)
         if inv >= nar_extras.TRI_MIN_INV:
             man = sum(1 / v for v in tri.values() if v and v >= 100) / inv
             chips = f'<p class="manbaken">万馬券率(3連単) <b class="{"hi" if man >= 0.4 else ("lo" if man < 0.2 else "")}">{man * 100:.0f}%</b></p>'
-    try:
-        import urawa_bets
-        chips += urawa_bets.html(g)
-    except Exception as e:  # noqa: BLE001
-        print(f"[WARN] 浦和の条件別おすすめ: {e}")
-    bets = nar_extras.race_bets(g) if nar_extras._has_mm(g) else []
+    # 11/29: AI買い目(B1/B9/M4〜M6/U1/N2/N3・浦和の条件別・3連複)はサイトに出さない。2025年で選んだ条件を2026年で確かめ直すと、
+    # 上位5条件の回収率は148%→45%(中央)、B1も10万で頭打ちにすると91%/96%で、勝てる買い方とは言えなかったため
+    bets = []
     rmeta = {r["id"]: r for r in nar_extras.RULES}
     aib = ""
     if bets:
         aib = '<div class="aibet">' + "".join(
             f'<div class="aibet-body"><span class="aibet-tag">対象</span> <span class="aibet-reason">{J.esc(rmeta[i]["name"])}</span><br><b>{b}</b></div>'
             for i, b in bets) + '</div>'
-    tp = nar_extras.trio_plan(g) if nar_extras._has_mm(g) else None
+    tp = None
     extra = ""
     if tp:
         e = f'{tp["axis"]} → {"・".join(map(str, tp["second"]))} → {"・".join(map(str, tp["third"]))}({len(tp["tickets"])}点)'
@@ -1287,7 +1290,7 @@ def _nar_card(df_race):
         extra = (f'<p class="trioline">3連複 的中重視: <b>{e}</b> <small>(的中率67%・回収率77%)</small><br>'
                  f'<span class="tr-e2">回収重視: <b>{ed}</b></span> <small>(的中率16%・回収率90%)</small></p>')
     return J.race_card(rn, J.esc(h.get("race_name") if pd.notna(h.get("race_name")) else f"{rn}R"), sub, chips, aib,
-                       [("印", 26), ("馬番", 50), ("馬名", None), ("単勝", 58), ("AI<br><small>込</small>", 50), ("妙味", 54)],
+                       [("印", 26), ("馬番", 50), ("馬名", None), ("単勝", 58), ("1着率", 54), ("妙味", 54)],
                        body, extra_html=extra, link=f"races/{track}_{rn}.html")
 
 
@@ -1305,17 +1308,13 @@ def build_jra_index(df, date_str):
             n_all += 1
             if pd.to_numeric(g["odds"], errors="coerce").notna().any():
                 n_odds += 1
-            bets = nar_extras.race_bets(g) if nar_extras._has_mm(g) else []
-            races.append((int(rn), "★" if bets else "", _nar_card(g)))
+            races.append((int(rn), "", _nar_card(g)))
         venues.append((t, races))
     meta = f'<b>{date_str}</b> ・ 更新 {now.strftime("%Y-%m-%d %H:%M")} ・ オッズ取得 {n_odds}/{n_all}レース'
     guide = """<details class="guide"><summary>このサイトの見方</summary><ul>
-  <li><b>◎・AI%</b> … AI(オッズを使わない。地方競馬の過去データで学習)が見た1着率。3着内も同じAI。</li>
-  <li><b>込%</b> … AIとオッズを合わせた1着率(オッズが出てから)。一番当たる数字。(推定)はオッズが一部欠けている馬。</li>
-  <li><b>妙味</b> … 込%がオッズの見込みより高い馬=妙味あり(1.15倍以上)、低い馬=過剰人気。</li>
-  <li><b>普通・注意・危険・推し</b> … ◎に付く一言と、込%1位の推し。</li>
-  <li><b>AI買い目</b> … 過去の検証で回収率が出たルール(★のレース)。M6などは試験中。</li>
-  <li>オッズは締切前に10分おきに更新。<b>買い目は発走30分前のオッズで固定</b>(直前のオッズは動きが激しいため)。表の単勝も固定したオッズ。「詳しく」でレースの詳しいページへ。</li>
+  <li><b>1着率・◎○▲△☆</b> … オッズが出ているときはAIとオッズを合わせた1着率(一番当たる数字)、出る前はAIだけの1着率。印と並びもこの順。3着内はAI。</li>
+  <li><b>妙味</b> … 1着率がオッズの見込みより高い馬=妙味あり(1.15倍以上)、低い馬=過剰人気。</li>
+  <li>オッズは締切前に10分おきに更新。予想は発走30分前のオッズで固定(直前のオッズは動きが激しいため)。表の単勝も固定したオッズ。「詳しく」でレースの詳しいページへ。</li>
 </ul></details>"""
     # 今日のAI買い目(JRAと同じ形: ルールごとに 対象レース / 条件 / 検証成績。対象なしのルールは1行にまとめる)
     by = {r["id"]: [] for r in nar_extras.RULES}
@@ -1341,7 +1340,7 @@ def build_jra_index(df, date_str):
                    f'<details class="why"><summary>条件</summary><p class="aibet-note">{J.esc(r.get("desc", ""))}</p></details><ul>{lis}</ul></div>')
     if empty:
         blocks += f'<p class="aibet-none">今日は対象なし: {"・".join(empty)}</p>'
-    top = guide + f'<section class="aibet-summary"><h2>今日のAI買い目</h2>{blocks}</section>'
+    top = guide   # 11/29: 今日のAI買い目は出さない
     links = [("トリプル馬単", "triple.html"), ("成績", "performance.html"), ("競馬場", "courses.html")]
     return J.page("地方競馬AI予想", meta, venues, top, links,
                   "https://github.com/shogun524/keiba-scraper/actions/workflows/nar_day_loop.yml",
