@@ -1,0 +1,19 @@
+name: ボートレース 調査
+on:
+  push:
+    branches: [boat]
+    paths: ["probe.sh"]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p probe && cd probe && bash ../probe.sh || true
+          ls -la
+      - run: |
+          git config user.name "github-actions[bot]"; git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add probe; git commit -qm "調査結果" || exit 0
+          for i in 1 2 3; do git pull --rebase -q origin boat && git push -q origin HEAD:boat && break; sleep 5; done
