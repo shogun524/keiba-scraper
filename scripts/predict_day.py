@@ -206,6 +206,49 @@ def results_live(df, day, fetch):
     json.dump(cache, open(path, "w"), ensure_ascii=False)
     return cache
 
+def write_racers(df, day, races, out):
+    """選手ページ用 racers.json: その日の出走選手だけ。節間成績は 直近10走(前日まで) + 結果ページのデータ(day_*.json) + 今日の結果"""
+    try:
+        S = json.load(open("snap/racers.json")); MO = json.load(open("snap/motors.json"))
+    except (OSError, ValueError):
+        return
+    asof = open("snap/asof.txt").read().strip() if os.path.exists("snap/asof.txt") else "0"
+    site = os.environ.get("BOAT_SITE", "")
+    extra = []   # (date, jcd, rno, boat->(toban), res)
+    for k in range(1, 8):
+        d = day - dt.timedelta(days=k); ymd = f"{d:%Y%m%d}"
+        if ymd <= asof: break
+        f = os.path.join(site, f"day_{d:%Y-%m-%d}.json") if site else ""
+        if f and os.path.exists(f):
+            for R in json.load(open(f)).get("races", []):
+                extra.append((ymd, R))
+    for R in races: extra.append((f"{day:%Y%m%d}", R))
+    def from_race(ymd, R, tb):
+        b = next((x["b"] for x in R["boats"] if x.get("tb") == tb), None)
+        X = R.get("res")
+        if b is None or not X: return None
+        f = next((o["f"] for o in X["order"] if o["b"] == b), "-")
+        crs = X.get("course") or []
+        c = crs.index(str(b)) + 1 if str(b) in crs else None
+        return [ymd, R["v"], R["r"], c, X["st"].get(str(b)), None, int(f) if str(f).isdigit() else f, "".join(str(o["b"]) for o in X["order"][:3])]
+    O = {}
+    for R in races:
+        dy = re.search(r"(\d+)日目", R.get("ti") or "")
+        start = (day - dt.timedelta(days=int(dy.group(1)) - 1)).strftime("%Y%m%d") if dy else f"{day:%Y%m%d}"
+        for x in R["boats"]:
+            tb = x.get("tb")
+            if tb is None or str(tb) in O: continue
+            st = S.get(str(tb), {})
+            last = list(st.get("last", []))
+            for ymd, RR in extra:
+                v = from_race(ymd, RR, tb)
+                if v and not any(l[0] == v[0] and l[2] == v[2] for l in last): last.append(v)
+            last.sort(key=lambda l: (l[0], l[2]))
+            sek = [l for l in last if l[0] >= start and l[1] == R["v"]]
+            O[str(tb)] = dict(nm=x["nm"], cls=x["cls"], br=x["br"], age=x["age"], wt=x["wt"], m6=st.get("m6"), y1=st.get("y1"),
+                              last=last[-10:], sek=sek, mo=MO.get(f"{R['j']}_{int(x['mno'])}") if x.get("mno") is not None else None)
+    json.dump(O, open(f"{out}/racers.json", "w"), ensure_ascii=False, separators=(",", ":"))
+
 def predict(df, prefix, models, feats, base=None):
     for tg in ["win", "top2", "top3"]:
         m = models[tg]
@@ -295,6 +338,7 @@ def main():
                           ct=(HOLD.get(int(jcd)) or {}).get("title") or "", dy=(HOLD.get(int(jcd)) or {}).get("day") or "",
                           boats=boats, tri_pre=[[k, round(v, 4)] for k, v in harville(pw)], tri_post=[[k, round(v, 4)] for k, v in harville(qw)] if len(qw) == 6 else []))
     os.makedirs(out, exist_ok=True)
+    write_racers(df, day, races, out)
     import hashlib
     tpl = open(os.path.join(os.path.dirname(__file__), "page.html"), encoding="utf-8").read()
     tv = hashlib.md5(tpl.encode()).hexdigest()[:8]

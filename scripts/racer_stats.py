@@ -1,0 +1,58 @@
+"""選手ページ用の集計(前日までのデータ) → snap/racers.json, snap/motors.json
+選手ごと: コース別(直近6か月・1年)の出走数・1着率・2連対率・3連対率・平均ST・ST順位、決まり手(1コースの逃げ・差され・まくられ・まくられ差し、
+2〜6コースの差し・まくり・まくり差し)、直近10走(日付・場・進入・ST/ST順・着順・組番)
+モーター: 場×番号ごとの直近120日の出走数・2連対率・3連対率"""
+import os, json, numpy as np, pandas as pd
+NAME = {1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜名湖",7:"蒲郡",8:"常滑",9:"津",10:"三国",11:"びわこ",12:"住之江",
+        13:"尼崎",14:"鳴門",15:"丸亀",16:"児島",17:"宮島",18:"徳山",19:"下関",20:"若松",21:"芦屋",22:"福岡",23:"唐津",24:"大村"}
+K = ["date", "jcd", "rno"]
+
+def main():
+    r = pd.read_csv("data/result.csv", low_memory=False)
+    p = pd.read_csv("data/program.csv", usecols=K + ["boat", "toban", "motor"], low_memory=False)
+    r = r.merge(p, on=K + ["boat", "toban"], how="left")
+    r["d"] = pd.to_datetime(r["date"].astype(str))
+    asof = r["d"].max(); r = r[r["d"] > asof - pd.Timedelta(days=366)].copy()
+    r["stv"] = r["st"].where(r["st_f"] == 0)
+    r["st_rk"] = r.groupby(K)["stv"].rank(method="min")
+    w = r[r["finish"] == 1][K + ["boat", "course", "kimarite"]].rename(columns={"boat": "wb", "course": "wc", "kimarite": "wk"})
+    r = r.merge(w, on=K, how="left")
+    top3 = r[r["finish"] <= 3].sort_values("finish").groupby(K)["boat"].apply(lambda x: "".join(map(str, x))).rename("combo")
+    r = r.merge(top3, on=K, how="left")
+    out = {}
+    for per, days in (("m6", 182), ("y1", 366)):
+        x = r[r["d"] > asof - pd.Timedelta(days=days)]
+        g = x.groupby(["toban", "course"]).agg(n=("finish", "size"), w=("finish", lambda s: (s == 1).sum()), t2=("finish", lambda s: (s <= 2).sum()),
+                                               t3=("finish", lambda s: (s <= 3).sum()), st=("stv", "mean"), sr=("st_rk", "mean"))
+        for (tb, c), v in g.iterrows():
+            if pd.isna(c): continue
+            o = out.setdefault(int(tb), {}).setdefault(per, {"c": {}, "k": {}})
+            o["c"][int(c)] = [int(v.n), round(v.w / v.n, 3), round(v.t2 / v.n, 3), round(v.t3 / v.n, 3), None if pd.isna(v.st) else round(v.st, 3), None if pd.isna(v.sr) else round(v.sr, 2)]
+        c1 = x[x["course"] == 1]
+        k1 = c1.groupby("toban").agg(n=("finish", "size"), nige=("wk", lambda s: 0), )
+        for tb, g1 in c1.groupby("toban"):
+            n = len(g1); o = out.setdefault(int(tb), {}).setdefault(per, {"c": {}, "k": {}})
+            o["k"]["逃げ"] = round(((g1.finish == 1) & (g1.wk == "逃げ")).sum() / n, 3)
+            for lab, km in (("差され", "差し"), ("まくられ", "まくり"), ("まくられ差し", "まくり差し")):
+                o["k"][lab] = round(((g1.finish != 1) & (g1.wk == km)).sum() / n, 3)
+            o["k"]["n1"] = n
+        c26 = x[x["course"] >= 2]
+        for tb, g2 in c26.groupby("toban"):
+            n = len(g2); o = out.setdefault(int(tb), {}).setdefault(per, {"c": {}, "k": {}})
+            for km in ("差し", "まくり", "まくり差し"):
+                o["k"][km] = round(((g2.finish == 1) & (g2.wk == km)).sum() / n, 3)
+            o["k"]["n26"] = n
+    last = r.sort_values(["d", "rno"]).groupby("toban").tail(10)
+    for tb, g in last.groupby("toban"):
+        out.setdefault(int(tb), {})["last"] = [[str(int(a.date)), NAME.get(int(a.jcd), ""), int(a.rno), None if pd.isna(a.course) else int(a.course),
+                                                 None if pd.isna(a.st) else (("F" if a.st_f else "") + f"{a.st:.2f}"[1:]), None if pd.isna(a.st_rk) else int(a.st_rk),
+                                                 a.fin_raw if pd.isna(a.finish) else int(a.finish), a.combo if isinstance(a.combo, str) else ""] for a in g.itertuples()]
+    os.makedirs("snap", exist_ok=True)
+    json.dump(out, open("snap/racers.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    m = r[r["d"] > asof - pd.Timedelta(days=120)].dropna(subset=["motor"])
+    mg = m.groupby(["jcd", "motor"]).agg(n=("finish", "size"), t2=("finish", lambda s: (s <= 2).mean()), t3=("finish", lambda s: (s <= 3).mean()), w=("finish", lambda s: (s == 1).mean()))
+    json.dump({f"{int(j)}_{int(mo)}": [int(v.n), round(v.w, 3), round(v.t2, 3), round(v.t3, 3)] for (j, mo), v in mg.iterrows()}, open("snap/motors.json", "w"), separators=(",", ":"))
+    print("racers", len(out), "asof", asof.date(), os.path.getsize("snap/racers.json") // 1024, "KB")
+
+if __name__ == "__main__":
+    main()

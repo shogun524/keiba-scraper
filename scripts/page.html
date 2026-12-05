@@ -253,21 +253,48 @@ function resultsPage0(){
   h += any ? '<p class="note">赤は万舟(3連単1万円以上)。「◎」はAI本命が1着。</p>' : '<div class="empty">まだ結果の出たレースはありません</div>';
   h += '<button class="btn ghost" id="rprev">前日の結果を見る</button>' + (RD ? '<button class="btn ghost" id="rtoday">' + md(D.date) + 'に戻る</button>' : '');
   document.getElementById('app').innerHTML = h; }
+var RC = null;   // racers.json(選手データ)は最初に選手を開いたときに読む
+function loadRacers(cb){ if (RC) return cb(); fetch('racers.json?t=' + D.updated).then(function(r){ return r.json(); }).then(function(d){ RC = d; cb(); }).catch(function(){ RC = {}; cb(); }); }
+function fin(f){ return typeof f == 'number' ? '<b style="' + (f == 1 ? 'color:var(--red)' : '') + '">' + f + '</b>' : '<b style="color:#999">' + (f || '-') + '</b>'; }
+function sekHtml(x){ var r = RC && RC[x.tb]; if (!r || !r.sek || !r.sek.length) return '<small>-</small>';
+  return r.sek.map(function(l){ return '<span style="display:inline-block;min-width:13px">' + fin(l[6]) + '</span>'; }).join(''); }
+function openRacer(tb){ loadRacers(function(){ var r = RC[tb] || {}; var per = 'm6';
+  var draw = function(){ var P = r[per] || {c:{}, k:{}};
+    var h = '<div class="sheet"><div class="hd">' + (r.nm || '') + ' <span class="cl ' + (r.cls||'') + '">' + (r.cls||'') + '</span><a id="rclose">×</a></div>';
+    h += '<div class="box" style="margin-top:0"><div class="kv"><span>登番・支部・年齢・体重</span><b style="font-size:.9rem">' + tb + ' ・ ' + (r.br||'') + ' ・ ' + (r.age||'') + '歳 ・ ' + n2(r.wt, 1) + 'kg</b></div>'
+      + (r.mo ? '<div class="kv"><span>モーター(この場・直近120日 ' + r.mo[0] + '走)</span><b style="font-size:.9rem">1着' + pct(r.mo[1], 0) + ' ・ 2連' + pct(r.mo[2], 0) + ' ・ 3連' + pct(r.mo[3], 0) + '</b></div>' : '') + '</div>';
+    h += '<h2 class="sec">節間成績</h2>' + (r.sek && r.sek.length ? '<table class="t"><thead><tr><th>日付</th><th>R</th><th>進入</th><th>ST</th><th>着順</th><th>組番</th></tr></thead><tbody>' + r.sek.map(function(l){ return '<tr><td>' + l[0].slice(4,6) + '/' + l[0].slice(6) + '</td><td>' + l[2] + 'R</td><td>' + (l[3] || '-') + '</td><td>' + (l[4] || '-') + '</td><td>' + fin(l[6]) + '</td><td style="white-space:nowrap">' + (l[7] || '').split('').map(function(b){ return sq(+b); }).join('') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="empty">今節はまだ走っていません</div>');
+    h += '<h2 class="sec">コース別成績</h2><div class="pills"><a data-per="m6" class="' + (per == 'm6' ? 'on' : '') + '">直近6か月</a><a data-per="y1" class="' + (per == 'y1' ? 'on' : '') + '">直近1年</a></div>';
+    h += '<table class="t"><thead><tr><th>コース</th><th>出走</th><th>1着</th><th>2連対</th><th>3連対</th><th>平均ST</th><th>ST順位</th></tr></thead><tbody>' + [1,2,3,4,5,6].map(function(c){ var v = P.c[c];
+      return '<tr><td>' + sq(c) + '</td>' + (v ? '<td>' + v[0] + '</td><td>' + pct(v[1], 0) + '</td><td>' + pct(v[2], 0) + '</td><td>' + pct(v[3], 0) + '</td><td>' + (v[4] != null ? '.' + ('0' + Math.round(v[4]*100)).slice(-2) : '-') + '</td><td>' + (v[5] != null ? v[5].toFixed(1) + '位' : '-') + '</td>' : '<td colspan="6"><small>-</small></td>') + '</tr>'; }).join('') + '</tbody></table>';
+    var k = P.k || {};
+    h += '<h2 class="sec">決まり手率</h2><table class="t"><thead><tr><th>1コース(' + (k.n1||0) + '走)</th><th>逃げ</th><th>差され</th><th>まくられ</th><th>まくられ差し</th></tr></thead><tbody><tr><td></td><td>' + pct(k['逃げ'], 0) + '</td><td>' + pct(k['差され'], 0) + '</td><td>' + pct(k['まくられ'], 0) + '</td><td>' + pct(k['まくられ差し'], 0) + '</td></tr></tbody></table>'
+      + '<table class="t" style="margin-top:8px"><thead><tr><th>2〜6コース(' + (k.n26||0) + '走)</th><th>差し</th><th>まくり</th><th>まくり差し</th></tr></thead><tbody><tr><td></td><td>' + pct(k['差し'], 0) + '</td><td>' + pct(k['まくり'], 0) + '</td><td>' + pct(k['まくり差し'], 0) + '</td></tr></tbody></table>';
+    h += '<h2 class="sec">直近10走</h2><div class="og"><table class="t" style="min-width:420px"><thead><tr><th>日付</th><th>場</th><th>進入</th><th>ST/順</th><th>着順</th><th>組番</th></tr></thead><tbody>' + (r.last || []).slice().reverse().map(function(l){ return '<tr><td>' + l[0].slice(4,6) + '/' + l[0].slice(6) + '</td><td>' + l[1] + ' ' + l[2] + 'R</td><td>' + (l[3] || '-') + '</td><td>' + (l[4] || '-') + (l[5] ? ' <small class="hv ' + (l[5] == 1 ? 'h1' : l[5] == 2 ? 'h2' : '') + '">' + l[5] + '位</small>' : '') + '</td><td>' + fin(l[6]) + '</td><td style="white-space:nowrap">' + (l[7] || '').split('').map(function(b){ return sq(+b); }).join('') + '</td></tr>'; }).join('') + '</tbody></table></div><p class="note">ST順位はそのレースの6艇の中で何番目に早かったか。決まり手率は、1コースは「そのコースで走った回数」に対する割合、2〜6コースは自分が1着になった決まり手の割合。</p></div>';
+    var sh = document.getElementById('sheet'); sh.innerHTML = h;
+    document.getElementById('rclose').onclick = function(){ sh.innerHTML = ''; };
+    sh.querySelectorAll('[data-per]').forEach(function(a){ a.onclick = function(){ per = a.dataset.per; draw(); }; }); };
+  draw(); }); }
 function pCard(R){
-  var h = '<table class="t"><colgroup><col style="width:30px"><col><col style="width:68px"><col style="width:40px"><col style="width:52px"><col style="width:52px"><col style="width:52px"></colgroup><thead><tr><th>枠</th><th>レーサー</th><th>年齢/体重<br>支部</th><th>平均<br>ST</th><th>全国<br>勝率/2率</th><th>当地<br>勝率/2率</th><th>モーター<br>ボート</th></tr></thead><tbody>';
-  R.boats.forEach(function(x){ h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b><span class="cl ' + x.cls + '">' + x.cls + '</span></td>'
+  if (!RC) { loadRacers(function(){ if (S.tab == 'card') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pCard(R); bind(R); } } }); }
+  var h = '<table class="t"><colgroup><col style="width:30px"><col><col style="width:64px"><col style="width:38px"><col style="width:50px"><col style="width:50px"><col style="width:50px"></colgroup><thead><tr><th>枠</th><th>レーサー<br><small>節間成績</small></th><th>年齢/体重<br>支部</th><th>平均<br>ST</th><th>全国<br>勝率/2率</th><th>当地<br>勝率/2率</th><th>モーター<br>ボート</th></tr></thead><tbody>';
+  R.boats.forEach(function(x){ h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><a data-racer="' + x.tb + '"><b>' + x.nm + '</b></a><span class="cl ' + x.cls + '">' + x.cls + '</span> <span style="font-size:.8rem;letter-spacing:1px">' + sekHtml(x) + '</span></td>'
     + '<td>' + x.age + '歳 ' + n2(x.wt, 0) + 'kg<br><small>' + x.br + '</small></td><td>' + (x.st != null ? '.' + ('0' + Math.round(x.st*100)).slice(-2) : '-') + '</td>'
     + '<td>' + n2(x.nw) + '<br><small>' + n2(x.n2, 1) + '</small></td><td>' + n2(x.lw) + '<br><small>' + n2(x.l2, 1) + '</small></td>'
     + '<td>' + n2(x.mo, 1) + '<br><small>' + n2(x.bo, 1) + '</small></td></tr>'; });
-  return h + '</tbody></table><p class="note">平均STは過去の成績から(フライングを除く)。モーター・ボートは2連対率(%)。</p>'; }
+  return h + '</tbody></table><p class="note">選手名を押すと、節間成績・コース別成績・決まり手・直近10走が出ます。節間成績の赤は1着。平均STは過去の成績から(フライングを除く)。モーター・ボートは2連対率(%)。</p>'; }
+function maeHtml(R){ var mv = R.boats.filter(function(x){ return x.ec != null && x.ec != x.b; });
+  if (!mv.length) return '';
+  var ord = R.boats.filter(function(x){ return x.ec != null; }).sort(function(a,b){ return a.ec - b.ec; }).map(function(x){ return x.b; }).join('');
+  return '<div class="box" style="border-color:#E8902A;background:#FFF7EC"><h3>⚠ 前付け・進入変化あり(スタ展 ' + ord.split('').join(' ') + ')</h3><p class="note" style="padding:0">展示後AIは、スタート展示どおりの進入で本番も走るとして予想しています(進入コース・前付けの有無もAIの材料)。展示前AIは枠なり想定です。過去、スタ展で枠なりでなかったレースのうち、本番もスタ展どおりの進入だったのは約64%。進入が読めないレースなので、点数は広めが無難です。</p></div>'; }
 function pAI(R){
   var has = R.tri_post.length > 0, m = S.ai || (has ? 'post' : 'pre'); if (m == 'post' && !has) m = 'pre';
   var h = '<div class="seg"><a data-ai="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI</a><a data-ai="post" class="' + (m == 'post' ? 'on' : '') + (has ? '' : ' dis') + '">展示後AI' + (has ? '' : '(展示後に)') + '</a></div>';
   var B = R.boats, k = m == 'post' ? ['qw','q2','q3'] : ['pw','p2','p3'];
   var ord = B.slice().sort(function(a,b){ return b[k[0]]-a[k[0]]; }), MK = ['◎','○','▲','△'], mk = {}; ord.forEach(function(x, i){ mk[x.b] = MK[i] || ''; });
-  h += '<table class="t"><colgroup><col style="width:30px"><col style="width:24px"><col><col style="width:86px"><col style="width:52px"><col style="width:52px"></colgroup><thead><tr><th>枠</th><th>印</th><th>レーサー</th><th>1着率</th><th>2連対</th><th>3連対</th></tr></thead><tbody>';
+  h += maeHtml(R) + '<table class="t"><colgroup><col style="width:30px"><col style="width:24px"><col><col style="width:86px"><col style="width:52px"><col style="width:52px"></colgroup><thead><tr><th>枠</th><th>印</th><th>レーサー</th><th>1着率</th><th>2連対</th><th>3連対</th></tr></thead><tbody>';
   B.forEach(function(x){ var d = m == 'post' && x.pw != null && x.qw != null ? x.qw - x.pw : null;
-    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td style="font-weight:800">' + mk[x.b] + '</td><td class="rc"><b>' + x.nm + '</b><span class="cl ' + x.cls + '">' + x.cls + '</span></td>'
+    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td style="font-weight:800">' + mk[x.b] + '</td><td class="rc"><a data-racer="' + x.tb + '"><b>' + x.nm + '</b></a><span class="cl ' + x.cls + '">' + x.cls + '</span></td>'
       + '<td class="pc"><b>' + pct(x[k[0]]) + '</b><div class="bar"><i style="width:' + Math.round(x[k[0]]*100) + '%"></i></div>' + (d != null ? '<span class="dlt ' + (d >= 0 ? 'u' : 'd') + '">展示前から' + (d >= 0 ? '+' : '') + (d*100).toFixed(1) + '</span>' : '') + '</td>'
       + '<td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
   h += '</tbody></table>';
@@ -282,7 +309,7 @@ function pEx(R){
   var col = function(c){ var o = {}; R.boats.forEach(function(x){ o[x.b] = x[c]; }); return o; };
   if (S.ex == 'pre') {
     var tj = col('tj'), es = col('es');
-    h += '<table class="t"><colgroup><col style="width:30px"><col><col style="width:54px"><col style="width:48px"><col style="width:56px"><col style="width:64px"></colgroup><thead><tr><th>枠</th><th>レーサー</th><th>展示</th><th>チルト</th><th>体重<br>調整</th><th>スタ展<br>進入/ST</th></tr></thead><tbody>';
+    h += maeHtml(R) + '<table class="t"><colgroup><col style="width:30px"><col><col style="width:54px"><col style="width:48px"><col style="width:56px"><col style="width:64px"></colgroup><thead><tr><th>枠</th><th>レーサー</th><th>展示</th><th>チルト</th><th>体重<br>調整</th><th>スタ展<br>進入/ST</th></tr></thead><tbody>';
     R.boats.forEach(function(x){ h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td><td><span class="hv ' + rk(tj, x.b) + '">' + n2(x.tj) + '</span></td><td>' + n2(x.tl, 1) + '</td>'
       + '<td>' + n2(x.wg, 1) + '<br><small>' + (x.adj ? x.adj + 'kg' : '') + '</small></td><td>' + (x.ec != null ? x.ec + 'コース' : '-') + '<br><span class="hv ' + rk(es, x.b) + '">' + (x.es != null ? (x.ef ? 'F' : '') + '.' + ('0' + Math.round(x.es*100)).slice(-2) : '-') + '</span></td></tr>'; });
     return h + '</tbody></table><p class="note">赤=1位、黄=2位(タイム・STは小さいほど上)。</p>'; }
@@ -358,6 +385,7 @@ function pTool(R){
   return h; }
 function bind(R){
   var P = document.getElementById('pane'), re = function(){ P.innerHTML = pane(R); bind(R); };
+  P.querySelectorAll('[data-racer]').forEach(function(a){ a.onclick = function(){ openRacer(a.dataset.racer); }; });
   P.querySelectorAll('[data-ai]').forEach(function(a){ a.onclick = function(){ if (a.classList.contains('dis')) return; S.ai = a.dataset.ai; re(); }; });
   P.querySelectorAll('[data-ex]').forEach(function(a){ a.onclick = function(){ S.ex = a.dataset.ex; re(); }; });
   P.querySelectorAll('[data-sc]').forEach(function(a){ a.onchange = function(){ S.sumc[a.dataset.sc] = a.checked; re(); }; });

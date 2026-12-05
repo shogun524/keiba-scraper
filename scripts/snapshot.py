@@ -16,6 +16,7 @@ def main():
         out[f"{name}_n"] = g[(cols[0], "count")]
         out.round(4).reset_index().to_csv(f"snap/{name}.csv", index=False)
     open("snap/asof.txt", "w").write(str(h["date"].max()))
+    import racer_stats; racer_stats.main()
     print("asof", h["date"].max(), {n: len(pd.read_csv(f"snap/{n}.csv")) for n, _, _ in SPECS})
 
 if __name__ == "__main__":

@@ -50,6 +50,9 @@ def parse_k(txt, ymd):
         h = RH.match(l)
         if h:
             rno = int(h.group(1)); meta = dict(weather=h.group(4), wind_dir=h.group(5), wind=int(h.group(6)), wave=int(h.group(7))); bet = None; continue
+        if rno and "ﾚｰｽﾀｲﾑ" in l:
+            km = l.split("ﾚｰｽﾀｲﾑ")[-1].strip().replace("\u3000", "")
+            meta["kimarite"] = km or None; continue
         m = RR.match(l)
         if m and rno:
             g = m.groups(); fin = g[0]
