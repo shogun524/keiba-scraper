@@ -65,6 +65,62 @@ def bc_live(df, day, fetch):
         df = df.merge(pd.DataFrame(rows), on=["jcd", "rno", "boat"], how="left")
     return df, {k: v.get("at") for k, v in cache.items()}
 
+def parse_odds(o3, o2, o1):
+    """BOATCASTのオッズ(bc_smt_od3/od2/od1)→ {"3t": {"1-2-3": 7.9,...}, "3f":{}, "2t":{}, "2f":{}, "wide":{"1-2":[lo,hi]}, "tan":{}, "fuku":{}}"""
+    num = lambda x: (float(x) if x not in ("", "0", "-") else None) if x is not None else None
+    out = {"3t": {}, "3f": {}, "2t": {}, "2f": {}, "wide": {}, "tan": {}, "fuku": {}}
+    def rows(t): return [l.split("\t") for l in t.split("\n")[2:] if l.strip()] if t and t.startswith("data=") else []
+    for i, r in enumerate(rows(o3)[:6]):
+        a = i + 1; v = r[1:]; k = 0
+        for b in range(1, 7):
+            for c in range(1, 7):
+                if len({a, b, c}) < 3: continue
+                if k < len(v) and num(v[k]): out["3t"][f"{a}-{b}-{c}"] = num(v[k])
+                k += 1
+    R2 = rows(o2)
+    for i, r in enumerate(R2[:6]):
+        a = i + 1; v = r[1:]; k = 0
+        for b in range(1, 7):
+            if b == a: continue
+            if k < len(v) and num(v[k]): out["2t"][f"{a}-{b}"] = num(v[k])
+            k += 1
+    pairs = [(a, b) for a in range(1, 7) for b in range(a + 1, 7)]
+    trios = [(a, b, c) for a in range(1, 7) for b in range(a + 1, 7) for c in range(b + 1, 7)]
+    if len(R2) >= 7:
+        for (a, b), x in zip(pairs, R2[6]):
+            if num(x): out["2f"][f"{a}-{b}"] = num(x)
+    R1 = rows(o1)
+    if len(R1) >= 4:
+        for t, x in zip(trios, R1[0]):
+            if num(x): out["3f"][f"{t[0]}-{t[1]}-{t[2]}"] = num(x)
+        w = [x for x in R1[1] if x != "～"]
+        for k, (a, b) in enumerate(pairs):
+            if 2 * k + 1 < len(w) and num(w[2 * k]): out["wide"][f"{a}-{b}"] = [num(w[2 * k]), num(w[2 * k + 1])]
+        for i, x in enumerate(R1[2][:6]):
+            if num(x): out["tan"][str(i + 1)] = num(x)
+        for i, x in enumerate(R1[3][:6]):
+            if num(x): out["fuku"][str(i + 1)] = num(x)
+    return out
+
+def odds_live(df, day, fetch):
+    """締切60分前〜締切のレースだけ、BOATCASTからオッズを取る(締切後は最後に取った値を残す)"""
+    path = f"live/odds_{day:%Y%m%d}.json"
+    cache = json.load(open(path)) if os.path.exists(path) else {}
+    if not fetch: return cache
+    now = dt.datetime.now(JST); ymd = f"{day:%Y%m%d}"
+    for (jcd, rno), g in df.groupby(["jcd_i", "rno"]):
+        dl = g["deadline"].iloc[0]
+        if not isinstance(dl, str): continue
+        t = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
+        if not (t - dt.timedelta(minutes=60) <= now <= t + dt.timedelta(minutes=3)): continue
+        j = f"{int(jcd):02d}"; r = f"{int(rno):02d}"
+        o3 = get(f"{H}/txt/{j}/bc_smt_od3_{ymd}_{j}_{r}.txt"); o2 = get(f"{H}/txt/{j}/bc_smt_od2_{ymd}_{j}_{r}.txt"); o1 = get(f"{H}/txt/{j}/bc_smt_od1_{ymd}_{j}_{r}.txt")
+        od = parse_odds(o3, o2, o1)
+        if od["3t"]: od["at"] = now.strftime("%H:%M"); cache[f"{int(jcd)}_{int(rno)}"] = od
+        time.sleep(0.1)
+    json.dump(cache, open(path, "w"))
+    return cache
+
 def predict(df, prefix, models, feats, base=None):
     for tg in ["win", "top2", "top3"]:
         m = models[tg]
@@ -119,6 +175,14 @@ def main():
     else:
         for c in ["post_win", "post_top2", "post_top3"]: df[c] = np.nan
     df["jcd"] = df["jcd_i"]
+    # 万舟率・3連単配当の中央値(展示前AIの1着率から。models/manshu_*)
+    from manshu import race_feats, RF
+    df["jcd"] = df["jcd_i"]; rf = race_feats(df.assign(p=df["pre_win"]), "p")
+    cal = json.load(open("models/manshu_cal.json"))
+    rf["man"] = np.interp(lgb.Booster(model_file="models/manshu_cls.txt").predict(rf[RF]), cal["x"], cal["y"])
+    rf["q50"] = np.exp(lgb.Booster(model_file="models/manshu_q50.txt").predict(rf[RF]))
+    MAN = {(int(r.jcd), int(r.rno)): (round(float(r.man), 3), int(round(r.q50, -1))) for r in rf.itertuples()}
+    OD = odds_live(df, day, fetch)
     races = []
     for (jcd, rno), g in df.sort_values(["jcd", "rno", "boat"]).groupby(["jcd", "rno"]):
         r0 = g.iloc[0]
@@ -126,23 +190,29 @@ def main():
         for _, r in g.iterrows():
             f = lambda c, k=3: (None if pd.isna(r.get(c)) else round(float(r[c]), k))
             boats.append(dict(b=int(r["boat"]), nm=r["name"], cls=r["cls"], age=int(r["age"]), br=r["branch"], nw=f("nat_win", 2), lw=f("loc_win", 2),
-                              mo=f("motor_2r", 1), bo=f("boat_2r", 1), rbw=f("rb_win"), st=f("r_st_v", 2),
+                              n2=f("nat_2r", 1), l2=f("loc_2r", 1), wt=f("bweight", 1), mno=f("motor", 0), bno=f("boatno", 0), tb=int(r["toban"]),
+                              mo=f("motor_2r", 1), bo=f("boat_2r", 1), rbw=f("rb_win"), st=f("r_st_v", 2), wg=f("weight", 1), adj=f("adj", 1), ef=f("ex_f", 0),
                               pw=f("pre_win"), p2=f("pre_top2"), p3=f("pre_top3"), qw=f("post_win"), q2=f("post_top2"), q3=f("post_top3"),
                               tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
                               tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2))))
         pw = {x["b"]: x["pw"] for x in boats}; qw = {x["b"]: x["qw"] for x in boats if x["qw"] is not None}
         races.append(dict(j=int(jcd), v=NAME[int(jcd)], r=int(rno), dl=r0.get("deadline"), cl=r0.get("race_class"), ti=r0.get("title"),
                           third=("まわり足" if pick.get(int(jcd)) == "turn" else "直線"), at=at.get(f"{jcd}_{rno}"),
+                          man=MAN.get((int(jcd), int(rno)), (None, None))[0], q50=MAN.get((int(jcd), int(rno)), (None, None))[1],
+                          od=OD.get(f"{int(jcd)}_{int(rno)}"), sub=g["title"].iloc[0] if "title" in g else "",
                           boats=boats, tri_pre=[[k, round(v, 4)] for k, v in harville(pw)], tri_post=[[k, round(v, 4)] for k, v in harville(qw)] if len(qw) == 6 else []))
     os.makedirs(out, exist_ok=True)
-    try:   # 中身が変わっていなければ書き換えない(サイトの更新を無駄に起こさない)
-        if json.load(open(f"{out}/data.json"))["races"] == json.loads(json.dumps(races, ensure_ascii=False)):
+    import hashlib
+    tpl = open(os.path.join(os.path.dirname(__file__), "page.html"), encoding="utf-8").read()
+    tv = hashlib.md5(tpl.encode()).hexdigest()[:8]
+    try:   # 中身もページの作りも変わっていなければ書き換えない(サイトの更新を無駄に起こさない)
+        old = json.load(open(f"{out}/data.json"))
+        if old.get("tv") == tv and old["races"] == json.loads(json.dumps(races, ensure_ascii=False)):
             print(out, "変化なし"); return
     except (OSError, ValueError, KeyError):
         pass
-    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), races=races)
+    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races)
     json.dump(data, open(f"{out}/data.json", "w"), ensure_ascii=False)
-    tpl = open(os.path.join(os.path.dirname(__file__), "page.html"), encoding="utf-8").read()
     open(f"{out}/index.html", "w", encoding="utf-8").write(tpl.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False)))
     print(out, len(races), "races; 展示後あり", sum(1 for r in races if r["tri_post"]))
 

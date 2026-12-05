@@ -3,138 +3,356 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ボートレースAI 展示前・展示後</title>
+<meta name="color-scheme" content="only light">
+<title>BOAT AI ボートレースAI予想</title>
 <style>
-  :root { --ink:#13233A; --sub:#5C6B7E; --line:#E3E8EF; --bg:#F4F7FA; --acc:#0B5CAD; --good:#0E7A4B; --bad:#B4372F; }
+  :root { --ink:#1B1D22; --sub:#6E7480; --line:#E2E5EA; --bg:#F4F6F9; --chip:#EBEEF2; --blue:#1E6FD9; --red:#D2302C; --hi1:#FFC9B8; --hi2:#FFE88A; --good:#0E8A4F; --bad:#C9362F; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--ink); background:var(--bg); }
-  header { background:var(--ink); color:#fff; padding:12px 14px 10px; position:sticky; top:0; z-index:5; }
-  header h1 { margin:0; font-size:1.05rem; letter-spacing:.04em; }
-  header p { margin:3px 0 0; font-size:.75rem; color:#B9C6D6; }
-  .tabs { display:flex; gap:6px; overflow-x:auto; padding:8px 10px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:52px; z-index:4; }
-  .tabs button { flex:0 0 auto; border:1px solid var(--line); background:#fff; border-radius:18px; padding:6px 12px; font-size:.85rem; color:var(--ink); }
-  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
-  .rtabs { top:96px; padding:6px 10px; }
-  .rtabs button { border-radius:6px; padding:5px 9px; min-width:42px; font-size:.8rem; }
-  .rtabs button.ex::after { content:"●"; color:#2BA36B; font-size:.55rem; margin-left:2px; vertical-align:top; }
-  main { max-width:760px; margin:0 auto; padding:10px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-  .rh { display:flex; align-items:baseline; gap:10px; padding:12px 14px 6px; }
-  .rh .no { font-size:1.6rem; font-weight:800; }
-  .rh .no small { font-size:.8rem; }
-  .rh .t { font-size:.85rem; color:var(--sub); }
-  .rh .dl { margin-left:auto; font-weight:700; font-size:.9rem; }
-  .mode { display:grid; grid-template-columns:1fr 1fr; gap:0; margin:6px 14px 10px; border:1px solid var(--ink); border-radius:8px; overflow:hidden; }
-  .mode button { border:0; background:#fff; padding:9px 4px; font-weight:700; font-size:.9rem; color:var(--ink); }
-  .mode button.on { background:var(--ink); color:#fff; }
-  .mode button:disabled { color:#AAB4C0; }
-  .mode button small { display:block; font-weight:400; font-size:.68rem; opacity:.8; }
-  table { width:100%; border-collapse:collapse; table-layout:fixed; }
-  th { font-size:.7rem; color:var(--sub); font-weight:600; padding:6px 4px; border-bottom:1px solid var(--line); text-align:center; }
-  td { padding:8px 4px; border-bottom:1px solid var(--line); font-size:.85rem; text-align:center; vertical-align:middle; }
-  td.nm { text-align:left; }
-  td.nm b { font-size:.95rem; }
-  td.nm small { display:block; color:var(--sub); font-size:.7rem; margin-top:2px; }
-  .wk { display:inline-flex; width:28px; height:28px; align-items:center; justify-content:center; border-radius:5px; font-weight:800; font-size:1rem; border:1px solid #999; }
-  .w1 { background:#fff; color:#111; } .w2 { background:#111; color:#fff; } .w3 { background:#D2302C; color:#fff; border-color:#D2302C; }
-  .w4 { background:#1C5BC4; color:#fff; border-color:#1C5BC4; } .w5 { background:#F2D21B; color:#111; border-color:#E0C000; } .w6 { background:#1E9A4A; color:#fff; border-color:#1E9A4A; }
-  .pw b { font-size:1.15rem; } .pw small { display:block; color:var(--sub); font-size:.68rem; }
-  .mk { font-size:1.05rem; font-weight:800; }
-  tr.top td { background:#F2F8FF; }
-  .sv { font-weight:800; font-size:.95rem; }
-  .sv.g { color:var(--good); } .sv.b { color:var(--bad); }
-  .tm small { display:block; color:var(--sub); font-size:.66rem; }
-  .tri { padding:10px 14px 14px; }
-  .tri h3 { font-size:.85rem; margin:4px 0 8px; }
-  .tri .g { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:6px; }
-  .tri .k { border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-weight:700; font-size:.9rem; }
-  .tri .k small { display:block; font-weight:400; color:var(--sub); font-size:.7rem; }
-  .note { font-size:.72rem; color:var(--sub); line-height:1.6; padding:10px 4px 30px; }
-  .wait { margin:0 14px 10px; padding:8px 10px; background:#FFF8E6; border:1px solid #EBCB7B; border-radius:8px; font-size:.8rem; }
-  .delta { font-size:.66rem; display:block; }
-  .delta.u { color:var(--good); } .delta.d { color:var(--bad); }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--ink); background:var(--bg); -webkit-text-size-adjust:100%; }
+  a { color:inherit; text-decoration:none; cursor:pointer; }
+  header.top { background:#fff; padding:12px 16px 0; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20; }
+  .logo { font-weight:900; font-style:italic; font-size:1.45rem; letter-spacing:.04em; }
+  .logo small { font-style:normal; font-weight:600; font-size:.7rem; color:var(--sub); margin-left:6px; letter-spacing:0; }
+  .gnav { display:flex; gap:22px; overflow-x:auto; padding:10px 0 0; font-weight:700; font-size:.92rem; }
+  .gnav a { padding-bottom:9px; border-bottom:3px solid transparent; white-space:nowrap; }
+  .gnav a.on { border-color:var(--ink); }
+  main { max-width:760px; margin:0 auto; padding:0 0 90px; }
+  h2.sec { font-size:1.2rem; margin:22px 16px 12px; }
+  .soon { display:flex; gap:10px; overflow-x:auto; padding:0 16px 4px; }
+  .sc { flex:0 0 170px; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .sc .h { display:flex; align-items:center; gap:8px; }
+  .gb { display:inline-block; background:#7E97B8; color:#fff; font-size:.72rem; font-weight:700; padding:5px 7px; }
+  .gb.g { background:#2F6FD0; } .gb.sg { background:#C79A1E; }
+  .sc .v { font-weight:800; font-size:1.05rem; }
+  .sc .b { padding:6px 10px 9px; font-size:.85rem; }
+  .sc .b b { font-size:1rem; }
+  .sc .m { display:flex; justify-content:space-between; align-items:center; margin-top:5px; font-size:.75rem; color:var(--sub); }
+  .sc .m b { color:var(--ink); font-size:.85rem; }
+  .list { background:#fff; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .li { display:grid; grid-template-columns:50px 1fr 58px 70px 14px; gap:6px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); font-size:.85rem; }
+  .li:last-child { border-bottom:0; }
+  .li .t { font-weight:800; font-size:1rem; }
+  .li .n b { font-size:.95rem; } .li .n small { display:block; color:var(--sub); font-size:.72rem; margin-top:2px; }
+  .li .k { text-align:right; } .li .k small { display:block; color:var(--sub); font-size:.66rem; }
+  .man { font-weight:800; } .man.hot { color:var(--red); }
+  .li .ar { color:#B4BAC4; }
+  .datebar { display:flex; justify-content:center; align-items:center; gap:10px; margin:0 16px 12px; font-weight:800; }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); margin:0 16px; border:1px solid var(--line); background:var(--line); gap:1px; }
+  .gc { background:#ECEEF2; min-height:92px; text-align:center; color:#AEB4BE; font-weight:700; font-size:1rem; display:flex; flex-direction:column; }
+  .gc .nm { padding:10px 4px 4px; }
+  .gc.on { background:#fff; color:var(--ink); }
+  .gc.on .nm { display:flex; align-items:center; gap:4px; padding:0 2px 0 0; white-space:nowrap; font-size:.92rem; }
+  .gc.on .nm .gb { font-size:.6rem; padding:4px 4px; }
+  .gc .d { font-size:.8rem; font-weight:500; color:var(--sub); margin-top:4px; }
+  .gc .nx { font-size:.78rem; margin-top:4px; color:var(--ink); }
+  .vh { background:#EBEEF2; display:flex; justify-content:space-between; align-items:center; padding:14px 16px; }
+  .vh b { font-size:1.15rem; } .vh span { background:#fff; border-radius:8px; padding:8px 14px; font-size:.9rem; border:1px solid var(--line); }
+  .cup { display:flex; align-items:center; gap:10px; padding:12px 16px 4px; font-weight:800; font-size:1.02rem; }
+  .rtabs { display:flex; gap:8px; overflow-x:auto; padding:10px 16px; }
+  .rtabs a { flex:0 0 auto; min-width:52px; text-align:center; padding:9px 6px; background:#EEF0F3; border:1px solid var(--line); border-radius:4px; font-weight:800; }
+  .rtabs a.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .rtabs a.past { color:#AEB4BE; }
+  .rmeta { display:flex; align-items:center; gap:10px; padding:8px 16px 4px; flex-wrap:wrap; }
+  .rmeta .dl { font-weight:800; font-size:1.2rem; } .rmeta .dl small { font-size:.8rem; }
+  .chip { background:var(--chip); padding:5px 9px; border-radius:4px; font-size:.82rem; font-weight:700; color:#4B5260; }
+  .chip.m { background:#FFF1E6; color:#B4471D; }
+  .tabs { display:flex; gap:22px; overflow-x:auto; padding:14px 16px 0; border-bottom:1px solid var(--line); font-weight:800; color:#A3AAB5; position:sticky; top:84px; background:var(--bg); z-index:10; }
+  .tabs a { padding-bottom:10px; border-bottom:3px solid transparent; white-space:nowrap; }
+  .tabs a.on { color:var(--ink); border-color:var(--ink); }
+  .seg { display:flex; margin:16px; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .seg a { flex:1; text-align:center; padding:11px 4px; font-weight:800; color:#A3AAB5; font-size:.92rem; }
+  .seg a.on { background:var(--ink); color:#fff; border-radius:9px; }
+  .seg a.dis { color:#D3D7DD; }
+  .pills { display:flex; gap:8px; overflow-x:auto; padding:0 16px 12px; }
+  .pills a { flex:0 0 auto; border:1px solid var(--line); background:#fff; border-radius:20px; padding:8px 14px; font-weight:700; font-size:.88rem; }
+  .pills a.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  table.t { width:100%; border-collapse:collapse; background:#fff; table-layout:fixed; }
+  table.t th { font-size:.72rem; color:var(--sub); font-weight:700; padding:8px 3px; border-bottom:1px solid var(--line); text-align:center; }
+  table.t td { padding:9px 3px; border-bottom:1px solid var(--line); text-align:center; font-size:.88rem; }
+  table.t td small { color:var(--sub); font-size:.7rem; }
+  td.wk { font-weight:800; font-size:1rem; padding:0 !important; }
+  .w1 { background:#F2F2F2; color:#111; } .w2 { background:#111; color:#fff; } .w3 { background:#D2302C; color:#fff; } .w4 { background:#1C66C4; color:#fff; } .w5 { background:#F5DF2E; color:#111; } .w6 { background:#13955A; color:#fff; }
+  td.rc { text-align:left !important; padding-left:8px !important; } td.rc b { color:var(--blue); font-size:.95rem; display:block; }
+  .cl { display:inline-block; font-size:.68rem; font-weight:800; color:#fff; padding:2px 5px; border-radius:3px; margin-top:3px; }
+  .A1 { background:#D2302C; } .A2 { background:#E8902A; } .B1 { background:#7A5A2E; } .B2 { background:#9AA1AC; }
+  .h1 { background:var(--hi1); } .h2 { background:var(--hi2); }
+  .hv { display:inline-block; padding:3px 5px; border-radius:2px; }
+  .bar { height:8px; background:#E7EAEE; border-radius:4px; overflow:hidden; margin-top:4px; }
+  .bar i { display:block; height:100%; background:var(--ink); border-radius:4px; }
+  .pc b { font-size:1.1rem; }
+  .dlt { font-size:.66rem; font-weight:700; display:block; } .dlt.u { color:var(--good); } .dlt.d { color:var(--bad); }
+  .sv { font-weight:800; } .sv.g { color:var(--good); } .sv.b { color:var(--bad); }
+  .box { background:#fff; margin:12px 16px; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .box h3 { margin:0 0 6px; font-size:1rem; }
+  .kv { display:flex; justify-content:space-between; align-items:baseline; padding:6px 0; border-bottom:1px dashed var(--line); font-size:.9rem; }
+  .kv:last-child { border-bottom:0; } .kv b { font-size:1.15rem; }
+  .og { overflow-x:auto; }
+  table.od { border-collapse:collapse; min-width:100%; background:#fff; }
+  table.od th { padding:9px 6px; font-size:.82rem; white-space:nowrap; }
+  table.od td { border:1px solid var(--line); padding:0; height:38px; font-size:.88rem; }
+  table.od td.s { width:30px; text-align:center; font-weight:800; }
+  td.o { min-width:62px; text-align:right; padding:0 8px !important; cursor:pointer; }
+  td.o.sel { background:#D9E8FF; outline:2px solid var(--blue); outline-offset:-2px; }
+  td.o.lo { font-weight:800; }
+  .fb { display:grid; grid-template-columns:1fr repeat(3,58px); gap:6px; align-items:center; padding:8px 14px; background:#fff; border-bottom:1px solid var(--line); }
+  .fb.two { grid-template-columns:1fr repeat(2,58px); }
+  .fb .nm { display:flex; align-items:center; gap:8px; font-size:.9rem; min-width:0; } .fb .nm small { color:var(--sub); font-size:.72rem; }
+  .sq { display:inline-flex; flex:0 0 26px; width:26px; height:26px; align-items:center; justify-content:center; border-radius:4px; font-weight:800; font-size:.9rem; border:1px solid #0002; }
+  .tg { height:36px; border:1px solid var(--line); background:#fff; border-radius:6px; font-weight:800; color:#A3AAB5; font-family:inherit; font-size:.8rem; padding:0 2px; }
+  .tg.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .tg.no.on { background:#C9362F; border-color:#C9362F; }
+  .res { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin:12px 16px; }
+  .res div { background:#fff; padding:10px 12px; } .res small { display:block; color:var(--sub); font-size:.72rem; } .res b { font-size:1.25rem; }
+  .res b.g { color:var(--good); } .res b.b { color:var(--bad); }
+  .tks { display:flex; flex-wrap:wrap; gap:6px; padding:0 16px 10px; }
+  .tk { background:#fff; border:1px solid var(--line); border-radius:6px; padding:5px 8px; font-size:.82rem; font-weight:800; }
+  .tk small { font-weight:400; color:var(--sub); margin-left:4px; }
+  .btn { display:block; margin:10px 16px; padding:13px; text-align:center; border-radius:8px; background:var(--ink); color:#fff; font-weight:800; border:0; width:calc(100% - 32px); font-family:inherit; font-size:.95rem; }
+  .btn.ghost { background:#fff; color:var(--ink); border:1px solid var(--ink); }
+  .memo { position:fixed; right:14px; bottom:18px; width:76px; height:76px; border-radius:50%; background:var(--blue); color:#fff; font-weight:800; font-size:.72rem; display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 4px 14px #0004; z-index:30; border:0; font-family:inherit; }
+  .memo b { font-size:1.2rem; }
+  .sheet { position:fixed; inset:auto 0 0 0; max-height:80vh; overflow:auto; background:var(--bg); border-radius:16px 16px 0 0; box-shadow:0 -6px 24px #0003; z-index:40; padding:6px 0 20px; }
+  .sheet .hd { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; font-weight:800; }
+  .sheet .hd a { font-size:1.4rem; padding:0 6px; }
+  .empty { text-align:center; color:var(--sub); padding:30px 16px; font-size:.9rem; }
+  .note { font-size:.72rem; color:var(--sub); line-height:1.7; padding:12px 16px; margin:0; }
+  .chk { width:22px; height:22px; accent-color:var(--blue); }
+  .sel2 { margin:0 16px 10px; display:flex; gap:8px; align-items:center; font-size:.85rem; flex-wrap:wrap; }
+  .sel2 select { font-family:inherit; font-size:.9rem; padding:6px 8px; border-radius:6px; border:1px solid var(--line); background:#fff; }
 </style>
 </head>
 <body>
-<header><h1>ボートレースAI <span style="font-weight:400;font-size:.8rem">展示前・展示後</span></h1><p id="meta"></p></header>
-<div class="tabs" id="vt"></div>
-<div class="tabs rtabs" id="rt"></div>
-<main><div id="race"></div>
-<p class="note">
-<b>展示前AI</b>: 出走表(級別・勝率・モーター/ボート)と、選手のその枠・その場での過去の成績から。<br>
-<b>展示後AI</b>: 展示前AIに、展示タイム・スタート展示(進入・ST)・体重・チルト・オリジナル展示(一周・まわり足・直線)とsum理論を足したもの。展示が終わると出ます(●のレース)。<br>
-<b>sum理論</b>: 一周 + 展示 + (直線 か まわり足。場ごとに効くほう) の合計を、6艇の平均から引いた値。<b>プラスほど速い</b>(+0.6秒以上で、2〜6号艇でも1着率が2割前後)。<br>
-1着率・2連対率・3連対率はレース内で合計が100%・200%・300%になるようにしています。3連単の確率は1着率からの計算(目安)。
-</p></main>
+<header class="top"><div class="logo">BOAT AI<small>ボートレースAI予想</small></div>
+<nav class="gnav"><a href="#" id="nTop">トップ</a><a href="#list" id="nList">締切が近い順</a></nav></header>
+<main id="app"></main>
+<div id="sheet"></div>
 <script>
 var D = /*DATA*/null;
-var st = { v: null, r: null, mode: {} };
-function pct(x, d){ return x == null ? '-' : (x * 100).toFixed(d == null ? 1 : d) + '%'; }
-function n2(x, k){ return x == null ? '-' : x.toFixed(k == null ? 2 : k); }
-function venues(){ var s = []; D.races.forEach(function(r){ if (s.indexOf(r.v) < 0) s.push(r.v); }); return s; }
-function nowHM(){ var d = new Date(Date.now() + (9*60 + new Date().getTimezoneOffset())*60000); return ('0'+d.getHours()).slice(-2) + ':' + ('0'+d.getMinutes()).slice(-2); }
-function init(){
-  document.getElementById('meta').textContent = D.date + ' ・ 更新 ' + D.updated + ' ・ ' + D.races.length + 'レース';
-  var vs = venues(); var h = location.hash.slice(1).split('-');
-  st.v = vs.indexOf(decodeURIComponent(h[0])) >= 0 ? decodeURIComponent(h[0]) : vs[0];
-  // 次に締め切るレースを最初に開く
-  var t = nowHM(), rs = D.races.filter(function(r){ return r.v == st.v; });
-  var nx = rs.filter(function(r){ return (r.dl || '99') >= t; })[0] || rs[rs.length-1];
-  st.r = h[1] ? +h[1] : nx.r;
-  draw();
+var RATE = {'3t':0.75,'3f':0.75,'2t':0.75,'2f':0.75,'wide':0.75,'tan':0.75};
+var BT = {'3t':'3連単','3f':'3連複','2t':'2連単','2f':'2連複','wide':'拡連複','tan':'単勝'};
+var S = { tab:'ai', ai:null, ex:'ori', oddsBt:'3t', tool:'rec', f:{1:[],2:[],3:[]}, aru:{}, ruBt:'3t', recBt:'3t', recCap:3, sumc:null, key:null };
+var MEMO = []; try { MEMO = JSON.parse(sessionStorage.getItem('boat-memo') || '[]'); } catch(e){}
+function saveMemo(){ try { sessionStorage.setItem('boat-memo', JSON.stringify(MEMO)); } catch(e){} }
+function pct(x, d){ return x == null ? '-' : (x*100).toFixed(d == null ? 1 : d) + '%'; }
+function n2(x, k){ return x == null ? '-' : (+x).toFixed(k == null ? 2 : k); }
+function yen(x){ return x == null ? '-' : (x >= 10000 ? (x/10000).toFixed(1) + '万円' : x.toLocaleString() + '円'); }
+function md(s){ return s.replace(/^(\d+)-(\d+)-(\d+)$/, function(_, y, m, d){ return (+m) + '月' + (+d) + '日'; }); }
+function nowHM(){ var d = new Date(Date.now() + (540 + new Date().getTimezoneOffset())*60000); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+function sq(b){ return '<span class="sq w' + b + '">' + b + '</span>'; }
+function race(j, r){ return D.races.filter(function(x){ return x.j == j && x.r == r; })[0]; }
+function grade(R){ var t = (R.ti || '') + ' ' + (R.cl || ''); return /SG|ＳＧ/.test(t) ? ['SG','sg'] : /G1|G2|G3|ＧⅠ|ＧⅡ|ＧⅢ|周年|記念/.test(t) ? ['G','g'] : ['一般','']; }
+// ---- AIの確率: 1着率(展示後があれば展示後)から、全券種の確率を Harville で
+function W(R, mode){ var m = mode || (R.tri_post.length ? 'post' : 'pre'), o = {};
+  R.boats.forEach(function(x){ o[x.b] = m == 'post' && x.qw != null ? x.qw : x.pw; }); return o; }
+function joint(R){ var p = W(R), J = {};
+  for (var a=1;a<=6;a++) for (var b=1;b<=6;b++) for (var c=1;c<=6;c++) { if (a==b||b==c||a==c) continue;
+    J[a+'-'+b+'-'+c] = p[a] * p[b]/(1-p[a]) * p[c]/Math.max(1e-6, 1-p[a]-p[b]); }
+  return J; }
+function probs(R, bt){ var J = joint(R), P = {};
+  Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number), q = J[k], s;
+    if (bt == '3t') P[k] = q;
+    else if (bt == '3f') { s = c.slice().sort().join('-'); P[s] = (P[s]||0) + q; }
+    else if (bt == '2t') { s = c[0]+'-'+c[1]; P[s] = (P[s]||0) + q; }
+    else if (bt == '2f') { s = c.slice(0,2).sort().join('-'); P[s] = (P[s]||0) + q; }
+    else if (bt == 'wide') { [[0,1],[0,2],[1,2]].forEach(function(z){ s = [c[z[0]],c[z[1]]].sort().join('-'); P[s] = (P[s]||0) + q; }); }
+    else if (bt == 'tan') { P[c[0]] = (P[c[0]]||0) + q; } });
+  return P; }
+function oddsOf(R, bt, k){ if (!R.od) return null; var o = (R.od[bt]||{})[k]; return Array.isArray(o) ? o[0] : o; }
+function stats(R, bt, tks){ var P = probs(R, bt), inv = 0, no = 0, p = 0;
+  tks.forEach(function(k){ p += P[k]||0; var o = oddsOf(R, bt, k); if (o > 0) inv += 1/o; else no++; });
+  if (bt == 'wide') { var J = joint(R), h = 0; Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number);
+      if (tks.some(function(t){ var w = t.split('-').map(Number); return c.indexOf(w[0]) >= 0 && c.indexOf(w[1]) >= 0; })) h += J[k]; }); p = h; }
+  return { n:tks.length, p:p, comp: inv && !no ? 1/inv : 0, no:no }; }
+function resBox(R, bt, tks, nobtn){
+  var s = stats(R, bt, tks);
+  if (!s.n) return '<div class="empty">組み合わせを選ぶと、点数・AI的中率・合成オッズが出ます</div>';
+  var need = s.p ? 1/s.p : 0, cls = s.comp && need ? (s.comp >= need ? 'g' : s.comp >= need*RATE[bt] ? '' : 'b') : '';
+  return '<div class="res"><div><small>点数</small><b>' + s.n + '点</b></div><div><small>AI的中率</small><b>' + pct(s.p) + '</b></div>'
+    + '<div><small>合成オッズ</small><b class="' + cls + '">' + (s.comp ? s.comp.toFixed(2) + '倍' : (s.no ? 'オッズ待ち' : '-')) + '</b></div>'
+    + '<div><small>得になる合成(AI的中率から)</small><b>' + (need ? need.toFixed(2) + '倍' : '-') + '</b></div></div>'
+    + '<div class="tks">' + tks.slice().sort().slice(0, 60).map(function(k){ var o = oddsOf(R, bt, k); return '<span class="tk">' + k + '<small>' + (o ? o + '倍' : '') + '</small></span>'; }).join('') + (tks.length > 60 ? '<span class="tk">…ほか' + (tks.length-60) + '点</span>' : '') + '</div>'
+    + (nobtn ? '' : '<button class="btn ghost" data-addmemo="' + bt + '|' + tks.join(',') + '">買い目メモに入れる</button>'); }
+// ---- 画面の切り替え
+function route(){ var h = location.hash.slice(1), q = {}; h.split('&').forEach(function(kv){ var a = kv.split('='); if (a[0]) q[a[0]] = decodeURIComponent(a[1]||''); });
+  document.getElementById('nTop').className = !h ? 'on' : ''; document.getElementById('nList').className = h == 'list' ? 'on' : '';
+  if (q.j) venue(+q.j, +(q.r || 0)); else if (h == 'list') listPage(); else topPage(); }
+function upcoming(){ var t = nowHM(); return D.races.filter(function(r){ return (r.dl||'') >= t; }).sort(function(a,b){ return a.dl < b.dl ? -1 : a.dl > b.dl ? 1 : a.j - b.j; }); }
+function fav(R){ var w = W(R); return R.boats.slice().sort(function(a,b){ return w[b.b]-w[a.b]; })[0]; }
+function card(R){ var g = grade(R), f = fav(R);
+  return '<a class="sc" href="#j=' + R.j + '&r=' + R.r + '"><div class="h"><span class="gb ' + g[1] + '">' + g[0] + '</span><span class="v">' + R.v + '</span></div>'
+    + '<div class="b"><b>' + R.r + 'R ' + (R.dl||'') + '</b>' + (R.tri_post.length ? ' <span class="chip" style="padding:2px 5px;font-size:.66rem">展示後</span>' : '')
+    + '<div class="m"><span>万舟率 <b class="man' + (R.man >= 0.2 ? ' hot' : '') + '">' + pct(R.man, 0) + '</b></span><span>中央値 <b>' + yen(R.q50) + '</b></span></div>'
+    + '<div class="m"><span>AI本命 ' + sq(f.b) + '</span><b>' + pct(W(R)[f.b], 0) + '</b></div></div></a>'; }
+function row(R){ var f = fav(R);
+  return '<a class="li" href="#j=' + R.j + '&r=' + R.r + '"><span class="t">' + (R.dl||'') + '</span><span class="n"><b>' + R.v + ' ' + R.r + 'R</b><small>' + (R.cl||'') + ' ・ 本命' + f.b + '号艇 ' + pct(W(R)[f.b], 0) + (R.tri_post.length ? ' ・ 展示後' : '') + '</small></span>'
+    + '<span class="k"><span class="man' + (R.man >= 0.2 ? ' hot' : '') + '">' + pct(R.man, 0) + '</span><small>万舟率</small></span><span class="k"><b>' + yen(R.q50) + '</b><small>中央値</small></span><span class="ar">›</span></a>'; }
+function topPage(){
+  var U = upcoming(), h = '<h2 class="sec">発走直前のレース</h2>';
+  h += U.length ? '<div class="soon">' + U.slice(0, 8).map(card).join('') + '</div>' : '<div class="empty">今日のレースは終わりました</div>';
+  h += '<h2 class="sec">締切が近い順</h2><div class="list">' + U.slice(0, 12).map(row).join('') + '</div>' + (U.length > 12 ? '<a class="btn ghost" href="#list">全部見る(' + U.length + 'レース)</a>' : '');
+  h += '<h2 class="sec">レース情報</h2><div class="datebar">' + md(D.date) + 'のレース</div><div class="grid">';
+  var NM = ['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'], t = nowHM();
+  NM.forEach(function(v, i){ var rs = D.races.filter(function(r){ return r.j == i+1; });
+    if (!rs.length) { h += '<div class="gc"><div class="nm">' + v + '</div></div>'; return; }
+    var g = grade(rs[0]), nx = rs.filter(function(r){ return (r.dl||'') >= t; })[0], dy = ((rs[0].ti || '').match(/(\d+)日目/) || [])[1];
+    h += '<a class="gc on" href="#j=' + (i+1) + '&r=' + (nx ? nx.r : rs[rs.length-1].r) + '"><div class="nm"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + v + '</div><div class="d">' + (dy ? dy + '日目' : '') + '</div><div class="nx">' + (nx ? nx.r + 'R ' + nx.dl : '開催終了') + '</div></a>'; });
+  h += '</div><p class="note">更新 ' + D.updated + '。万舟率は3連単が1万円以上になる確率、中央値は3連単配当の真ん中の目安(どちらも過去約10万レースで確かめたAIの推定)。</p>';
+  document.getElementById('app').innerHTML = h; }
+function listPage(){ var U = upcoming(); document.getElementById('app').innerHTML = '<h2 class="sec">締切が近い順(' + U.length + 'レース)</h2>' + (U.length ? '<div class="list">' + U.map(row).join('') + '</div>' : '<div class="empty">今日のレースは終わりました</div>'); }
+function venue(j, r){
+  var rs = D.races.filter(function(x){ return x.j == j; }); if (!rs.length) { topPage(); return; }
+  var t = nowHM(); if (!r) r = (rs.filter(function(x){ return (x.dl||'') >= t; })[0] || rs[0]).r;
+  var R = race(j, r) || rs[0], g = grade(R), key = R.j + '_' + R.r;
+  if (S.key != key) { S.key = key; S.f = {1:[],2:[],3:[]}; S.aru = {}; S.sumc = null; }
+  var h = '<div class="vh"><b>' + R.v + '</b><span>' + md(D.date) + ((R.ti || '').match(/(\d+)日目/) ? ' ' + R.ti.match(/(\d+)日目/)[0] : '') + '</span></div>';
+  h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + (R.ti || '').replace(/\s*\d+日目$/, '') + '</div>';
+  h += '<div class="rtabs">' + rs.map(function(x){ return '<a href="#j=' + j + '&r=' + x.r + '" class="' + (x.r == R.r ? 'on' : (x.dl||'') < t ? 'past' : '') + '">' + x.r + 'R</a>'; }).join('') + '</div>';
+  h += '<div class="rmeta"><span class="dl"><small>締切 </small>' + (R.dl||'-') + '</span><span class="chip">' + (R.cl||'') + '</span><span class="chip m">万舟率 ' + pct(R.man, 0) + '</span><span class="chip">中央値 ' + yen(R.q50) + '</span></div>';
+  var T = [['card','出走表'],['ai','AI予想'],['ex','直前情報'],['odds','オッズ'],['tool','計算・おすすめ']];
+  h += '<div class="tabs">' + T.map(function(x){ return '<a data-tab="' + x[0] + '" class="' + (S.tab == x[0] ? 'on' : '') + '">' + x[1] + '</a>'; }).join('') + '</div>';
+  h += '<div id="pane">' + pane(R) + '</div>';
+  document.getElementById('app').innerHTML = h;
+  document.querySelectorAll('[data-tab]').forEach(function(a){ a.onclick = function(){ S.tab = a.dataset.tab; venue(j, R.r); }; });
+  var on = document.querySelector('.rtabs a.on'); if (on) on.scrollIntoView({inline:'center', block:'nearest'});
+  bind(R);
 }
-function draw(){
-  var vs = venues();
-  document.getElementById('vt').innerHTML = vs.map(function(v){ return '<button class="' + (v == st.v ? 'on' : '') + '" data-v="' + v + '">' + v + '</button>'; }).join('');
-  var rs = D.races.filter(function(r){ return r.v == st.v; });
-  document.getElementById('rt').innerHTML = rs.map(function(r){ return '<button class="' + (r.r == st.r ? 'on ' : '') + (r.tri_post.length ? 'ex' : '') + '" data-r="' + r.r + '">' + r.r + 'R<br><small>' + (r.dl || '') + '</small></button>'; }).join('');
-  var R = rs.filter(function(r){ return r.r == st.r; })[0] || rs[0];
-  document.getElementById('race').innerHTML = card(R);
-  document.querySelectorAll('#vt button').forEach(function(b){ b.onclick = function(){ st.v = b.dataset.v; var rr = D.races.filter(function(r){ return r.v == st.v; }); var t = nowHM(); st.r = (rr.filter(function(r){ return (r.dl||'99') >= t; })[0] || rr[rr.length-1]).r; location.hash = st.v + '-' + st.r; draw(); }; });
-  document.querySelectorAll('#rt button').forEach(function(b){ b.onclick = function(){ st.r = +b.dataset.r; location.hash = st.v + '-' + st.r; draw(); }; });
-  document.querySelectorAll('.mode button').forEach(function(b){ b.onclick = function(){ st.mode[R.v + R.r] = b.dataset.m; draw(); }; });
-}
-function card(R){
-  var has = R.tri_post.length > 0, m = st.mode[R.v + R.r] || (has ? 'post' : 'pre');
-  if (m == 'post' && !has) m = 'pre';
-  var key = m == 'post' ? ['qw','q2','q3'] : ['pw','p2','p3'];
-  var B = R.boats.slice(), ord = B.slice().sort(function(a,b){ return (b[key[0]]||0) - (a[key[0]]||0); });
-  var MK = ['◎','○','▲','△']; var mk = {}; ord.forEach(function(x, i){ mk[x.b] = MK[i] || ''; });
-  var h = '<div class="card"><div class="rh"><span class="no">' + R.r + '<small>R</small></span><span class="t">' + (R.cl || '') + '<br>' + (R.ti || '') + '</span><span class="dl">締切 ' + (R.dl || '-') + '</span></div>';
-  h += '<div class="mode"><button data-m="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI<small>出走表と成績から</small></button>'
-     + '<button data-m="post" class="' + (m == 'post' ? 'on' : '') + '"' + (has ? '' : ' disabled') + '>展示後AI<small>' + (has ? '展示・オリ展・sum理論入り' + (R.at ? '(' + R.at + '取得)' : '') : '展示が終わると出ます') + '</small></button></div>';
-  if (m == 'post') {
-    h += '<table><colgroup><col style="width:34px"><col style="width:22px"><col><col style="width:62px"><col style="width:52px"><col style="width:52px"><col style="width:56px"></colgroup>'
-       + '<thead><tr><th>枠</th><th>印</th><th>選手</th><th>1着率</th><th>展示<br>一周</th><th>' + R.third + '<br>ST展</th><th>sum</th></tr></thead><tbody>';
-    B.forEach(function(x){
-      var dv = x.qw != null && x.pw != null ? x.qw - x.pw : null;
-      var lap = x.lap != null ? n2(x.lap) : (x.hf != null ? '半' + n2(x.hf) : '-');
-      var th = R.third == 'まわり足' ? x.tn : x.sr;
-      h += '<tr class="' + (mk[x.b] == '◎' ? 'top' : '') + '"><td><span class="wk w' + x.b + '">' + x.b + '</span></td><td class="mk">' + mk[x.b] + '</td>'
-         + '<td class="nm"><b>' + x.nm + '</b><small>' + x.cls + ' ' + x.br + ' ・ 2連' + pct(x.q2, 0) + ' 3連' + pct(x.q3, 0) + '</small></td>'
-         + '<td class="pw"><b>' + pct(x.qw) + '</b>' + (dv != null ? '<span class="delta ' + (dv >= 0 ? 'u' : 'd') + '">展示前' + (dv >= 0 ? '+' : '') + (dv*100).toFixed(1) + '</span>' : '') + '</td>'
-         + '<td class="tm">' + n2(x.tj) + '<small>' + lap + '</small></td>'
-         + '<td class="tm">' + n2(th) + '<small>' + (x.ec != null ? x.ec + 'コ ' : '') + (x.es != null ? n2(x.es) : '') + '</small></td>'
-         + '<td><span class="sv ' + (x.sv == null ? '' : x.sv >= 0.1 ? 'g' : x.sv <= -0.1 ? 'b' : '') + '">' + (x.sv == null ? '-' : (x.sv > 0 ? '+' : '') + x.sv.toFixed(2)) + '</span></td></tr>';
-    });
-  } else {
-    h += '<table><colgroup><col style="width:34px"><col style="width:22px"><col><col style="width:62px"><col style="width:58px"><col style="width:54px"></colgroup>'
-       + '<thead><tr><th>枠</th><th>印</th><th>選手</th><th>1着率</th><th>全国<br>当地</th><th>モーター<br>この枠</th></tr></thead><tbody>';
-    B.forEach(function(x){
-      h += '<tr class="' + (mk[x.b] == '◎' ? 'top' : '') + '"><td><span class="wk w' + x.b + '">' + x.b + '</span></td><td class="mk">' + mk[x.b] + '</td>'
-         + '<td class="nm"><b>' + x.nm + '</b><small>' + x.cls + ' ' + x.br + ' ' + x.age + '歳 ・ 2連' + pct(x.p2, 0) + ' 3連' + pct(x.p3, 0) + '</small></td>'
-         + '<td class="pw"><b>' + pct(x.pw) + '</b></td><td class="tm">' + n2(x.nw) + '<small>' + n2(x.lw) + '</small></td>'
-         + '<td class="tm">' + n2(x.mo, 1) + '%<small>' + (x.rbw != null ? '1着' + pct(x.rbw, 0) : '-') + '</small></td></tr>';
-    });
-  }
+function pane(R){ return S.tab == 'card' ? pCard(R) : S.tab == 'ai' ? pAI(R) : S.tab == 'ex' ? pEx(R) : S.tab == 'odds' ? pOdds(R) : pTool(R); }
+function pCard(R){
+  var h = '<table class="t"><colgroup><col style="width:30px"><col><col style="width:68px"><col style="width:40px"><col style="width:52px"><col style="width:52px"><col style="width:52px"></colgroup><thead><tr><th>枠</th><th>レーサー</th><th>年齢/体重<br>支部</th><th>平均<br>ST</th><th>全国<br>勝率/2率</th><th>当地<br>勝率/2率</th><th>モーター<br>ボート</th></tr></thead><tbody>';
+  R.boats.forEach(function(x){ h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b><span class="cl ' + x.cls + '">' + x.cls + '</span></td>'
+    + '<td>' + x.age + '歳 ' + n2(x.wt, 0) + 'kg<br><small>' + x.br + '</small></td><td>' + (x.st != null ? '.' + ('0' + Math.round(x.st*100)).slice(-2) : '-') + '</td>'
+    + '<td>' + n2(x.nw) + '<br><small>' + n2(x.n2, 1) + '</small></td><td>' + n2(x.lw) + '<br><small>' + n2(x.l2, 1) + '</small></td>'
+    + '<td>' + n2(x.mo, 1) + '<br><small>' + n2(x.bo, 1) + '</small></td></tr>'; });
+  return h + '</tbody></table><p class="note">平均STは過去の成績から(フライングを除く)。モーター・ボートは2連対率(%)。</p>'; }
+function pAI(R){
+  var has = R.tri_post.length > 0, m = S.ai || (has ? 'post' : 'pre'); if (m == 'post' && !has) m = 'pre';
+  var h = '<div class="seg"><a data-ai="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI</a><a data-ai="post" class="' + (m == 'post' ? 'on' : '') + (has ? '' : ' dis') + '">展示後AI' + (has ? '' : '(展示後に)') + '</a></div>';
+  var B = R.boats, k = m == 'post' ? ['qw','q2','q3'] : ['pw','p2','p3'];
+  var ord = B.slice().sort(function(a,b){ return b[k[0]]-a[k[0]]; }), MK = ['◎','○','▲','△'], mk = {}; ord.forEach(function(x, i){ mk[x.b] = MK[i] || ''; });
+  h += '<table class="t"><colgroup><col style="width:30px"><col style="width:24px"><col><col style="width:86px"><col style="width:52px"><col style="width:52px"></colgroup><thead><tr><th>枠</th><th>印</th><th>レーサー</th><th>1着率</th><th>2連対</th><th>3連対</th></tr></thead><tbody>';
+  B.forEach(function(x){ var d = m == 'post' && x.pw != null && x.qw != null ? x.qw - x.pw : null;
+    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td style="font-weight:800">' + mk[x.b] + '</td><td class="rc"><b>' + x.nm + '</b><span class="cl ' + x.cls + '">' + x.cls + '</span></td>'
+      + '<td class="pc"><b>' + pct(x[k[0]]) + '</b><div class="bar"><i style="width:' + Math.round(x[k[0]]*100) + '%"></i></div>' + (d != null ? '<span class="dlt ' + (d >= 0 ? 'u' : 'd') + '">展示前から' + (d >= 0 ? '+' : '') + (d*100).toFixed(1) + '</span>' : '') + '</td>'
+      + '<td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
   h += '</tbody></table>';
-  if (!has && m == 'pre') h += '';
-  var T = m == 'post' ? R.tri_post : R.tri_pre;
-  h += '<div class="tri"><h3>3連単 確率の高い順(' + (m == 'post' ? '展示後' : '展示前') + ')</h3><div class="g">' + T.slice(0, 8).map(function(t){ return '<div class="k">' + t[0] + '<small>' + pct(t[1]) + '</small></div>'; }).join('') + '</div></div>';
-  return h + '</div>';
+  h += '<div class="box"><h3>このレース</h3><div class="kv"><span>万舟率(3連単1万円以上)</span><b class="man' + (R.man >= .2 ? ' hot' : '') + '">' + pct(R.man, 0) + '</b></div><div class="kv"><span>3連単配当の中央値</span><b>' + yen(R.q50) + '</b></div><div class="kv"><span>AI本命の1着率</span><b>' + pct(ord[0][k[0]]) + '</b></div></div>';
+  h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
+  return h; }
+function rk(vals, b){ var v = vals[b]; if (v == null) return ''; var s = Object.keys(vals).map(function(k){ return vals[k]; }).filter(function(x){ return x != null; }).sort(function(a,b){ return a-b; });
+  return v == s[0] ? 'h1' : v == s[1] ? 'h2' : ''; }
+function pEx(R){
+  var h = '<div class="seg"><a data-ex="pre" class="' + (S.ex == 'pre' ? 'on' : '') + '">直前情報</a><a data-ex="ori" class="' + (S.ex == 'ori' ? 'on' : '') + '">オリジナル展示</a></div>';
+  if (!R.boats.some(function(x){ return x.tj != null; })) return h + '<div class="empty">展示が終わると出ます(締切の20分前ごろ)</div>';
+  var col = function(c){ var o = {}; R.boats.forEach(function(x){ o[x.b] = x[c]; }); return o; };
+  if (S.ex == 'pre') {
+    var tj = col('tj'), es = col('es');
+    h += '<table class="t"><colgroup><col style="width:30px"><col><col style="width:54px"><col style="width:48px"><col style="width:56px"><col style="width:64px"></colgroup><thead><tr><th>枠</th><th>レーサー</th><th>展示</th><th>チルト</th><th>体重<br>調整</th><th>スタ展<br>進入/ST</th></tr></thead><tbody>';
+    R.boats.forEach(function(x){ h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td><td><span class="hv ' + rk(tj, x.b) + '">' + n2(x.tj) + '</span></td><td>' + n2(x.tl, 1) + '</td>'
+      + '<td>' + n2(x.wg, 1) + '<br><small>' + (x.adj ? x.adj + 'kg' : '') + '</small></td><td>' + (x.ec != null ? x.ec + 'コース' : '-') + '<br><span class="hv ' + rk(es, x.b) + '">' + (x.es != null ? (x.ef ? 'F' : '') + '.' + ('0' + Math.round(x.es*100)).slice(-2) : '-') + '</span></td></tr>'; });
+    return h + '</tbody></table><p class="note">赤=1位、黄=2位(タイム・STは小さいほど上)。</p>'; }
+  var lapK = R.boats.some(function(x){ return x.lap != null; }) ? 'lap' : 'hf';
+  var C = [[lapK, lapK == 'lap' ? '1周' : '半周'], ['tn','回り足'], ['sr','直線'], ['tj','展示']].filter(function(c){ return R.boats.some(function(x){ return x[c[0]] != null; }); });
+  if (!S.sumc) { S.sumc = {}; C.forEach(function(c){ S.sumc[c[0]] = (c[0] == lapK || c[0] == 'tj' || (c[0] == 'tn' && R.third == 'まわり足') || (c[0] == 'sr' && R.third == '直線')); }); }
+  if (C.length <= 1) return h + '<div class="empty">この場はオリジナル展示を計測していません</div>';
+  h += '<table class="t"><thead><tr><th style="width:30px">枠</th><th>レーサー</th>' + C.map(function(c){ return '<th>' + c[1] + '</th>'; }).join('') + '</tr><tr><th></th><th style="font-weight:400;font-size:.66rem">sumに入れる→</th>' + C.map(function(c){ return '<th><input type="checkbox" class="chk" data-sc="' + c[0] + '"' + (S.sumc[c[0]] ? ' checked' : '') + '></th>'; }).join('') + '</tr></thead><tbody>';
+  var cols = {}; C.forEach(function(c){ cols[c[0]] = col(c[0]); });
+  R.boats.forEach(function(x){ h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b><span class="cl ' + x.cls + '">' + x.cls + '</span></td>' + C.map(function(c){ return '<td><span class="hv ' + rk(cols[c[0]], x.b) + '">' + n2(x[c[0]]) + '</span></td>'; }).join('') + '</tr>'; });
+  h += '</tbody></table>';
+  // SUM理論: チェックした列を足して、6艇平均 − 自分(プラス=速い)
+  var on = C.filter(function(c){ return S.sumc[c[0]]; }), sum = {}, tot = 0, n = 0;
+  R.boats.forEach(function(x){ var v = 0, ok = on.length > 0; on.forEach(function(c){ var y = x[c[0]]; if (y == null) ok = false; else v += (c[0] == 'hf' ? 2*y : y); }); if (ok) { sum[x.b] = v; tot += v; n++; } });
+  var avg = n ? tot/n : 0, order = Object.keys(sum).sort(function(a,b){ return sum[a]-sum[b]; });
+  h += '<h2 class="sec">SUM理論</h2><table class="t"><colgroup><col style="width:30px"><col><col style="width:64px"><col style="width:84px"><col style="width:44px"></colgroup><thead><tr><th>枠</th><th>レーサー</th><th>合計</th><th>平均との差<br>(平均−自分)</th><th>順位</th></tr></thead><tbody>';
+  R.boats.forEach(function(x){ var v = sum[x.b], d = v == null ? null : avg - v;
+    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td><td>' + (v == null ? '-' : v.toFixed(2)) + '</td><td><span class="sv ' + (d == null ? '' : d >= .1 ? 'g' : d <= -.1 ? 'b' : '') + '">' + (d == null ? '-' : (d > 0 ? '+' : '') + d.toFixed(2)) + '</span></td><td>' + (v == null ? '-' : order.indexOf(String(x.b)) + 1) + '</td></tr>'; });
+  h += '</tbody></table><p class="note">最初のチェックは、この場のおすすめ「1周+展示+' + R.third + '」(過去のデータで着順によく効いたほう)。平均との差がプラスほど速い。過去約2.3万レースで、展示前AIの予想と比べて +0.6秒以上は1着が1.12倍、−0.3秒以下は0.77倍。展示後AIはこの差を場ごとの効き方つきで使っています。</p>';
+  return h; }
+function pOdds(R){
+  var h = '<div class="pills" style="margin-top:14px">' + ['3t','3f','2t','2f','wide','tan'].map(function(b){ return '<a data-obt="' + b + '" class="' + (S.oddsBt == b ? 'on' : '') + '">' + BT[b] + '</a>'; }).join('') + '</div>';
+  if (!R.od) return h + '<div class="empty">オッズは締切60分前から出ます</div>';
+  var bt = S.oddsBt, O = R.od[bt] || {}, key = R.j + '_' + R.r, sel = MEMO.filter(function(m){ return m.k == key && m.bt == bt; }).map(function(m){ return m.t; });
+  var cell = function(k, st){ var o = O[k], v = Array.isArray(o) ? o[0] + '-' + o[1] : o; return '<td class="o' + (sel.indexOf(k) >= 0 ? ' sel' : '') + ((Array.isArray(o) ? o[0] : o) < 10 ? ' lo' : '') + '" data-cell="' + k + '"' + (st ? ' style="' + st + '"' : '') + '>' + (v || '-') + '</td>'; };
+  if (bt == '3t') {
+    h += '<div class="og"><table class="od"><tr>' + [1,2,3,4,5,6].map(function(a){ return '<th colspan="3" class="w' + a + '">' + a + '.' + R.boats[a-1].nm + '</th>'; }).join('') + '</tr>';
+    for (var i = 0; i < 20; i++) { h += '<tr>'; for (var a = 1; a <= 6; a++) { var rest = [1,2,3,4,5,6].filter(function(x){ return x != a; }), b = rest[Math.floor(i/4)], cs = rest.filter(function(x){ return x != b; }), c = cs[i%4];
+        h += (i%4 == 0 ? '<td class="s w' + b + '" rowspan="4">' + b + '</td>' : '') + '<td class="s w' + c + '">' + c + '</td>' + cell(a+'-'+b+'-'+c); } h += '</tr>'; }
+    h += '</table></div>';
+  } else {
+    var keys = [];
+    if (bt == 'tan') keys = ['1','2','3','4','5','6'];
+    else if (bt == '2t') { for (var a2 = 1; a2 <= 6; a2++) for (var b2 = 1; b2 <= 6; b2++) if (a2 != b2) keys.push(a2 + '-' + b2); }
+    else keys = Object.keys(O).sort();
+    var P = probs(R, bt);
+    h += '<table class="t"><thead><tr><th>組番</th><th>オッズ</th><th>AI確率</th><th>期待値</th></tr></thead><tbody>' + keys.map(function(k){ var o = oddsOf(R, bt, k), p = P[k]||0;
+      return '<tr><td><b>' + k + '</b></td>' + cell(k, 'text-align:center') + '<td>' + pct(p) + '</td><td>' + (o ? (p*o).toFixed(2) : '-') + '</td></tr>'; }).join('') + '</tbody></table>';
+  }
+  return h + '<p class="note">オッズ ' + (R.od.at || '') + ' 時点。マスを押すと買い目メモに入ります(もう一度押すと外れます)。期待値=AI確率×オッズ。</p>'; }
+function pTool(R){
+  var T = [['rec','おすすめ'],['form','フォーメーション'],['aru','あるなし']];
+  var h = '<div class="pills" style="margin-top:14px">' + T.map(function(x){ return '<a data-tool="' + x[0] + '" class="' + (S.tool == x[0] ? 'on' : '') + '">' + x[1] + '</a>'; }).join('') + '</div>';
+  var btSel = function(key){ return '<div class="sel2">券種 <select data-btsel="' + key + '">' + ['3t','3f','2t','2f','wide'].map(function(b){ return '<option value="' + b + '"' + (S[key] == b ? ' selected' : '') + '>' + BT[b] + '</option>'; }).join('') + '</select></div>'; };
+  var srt = function(a){ return a.slice().sort().join('-'); };
+  if (S.tool == 'rec') {
+    h += btSel('recBt') + '<div class="sel2">合成の目安 <select id="cap">' + [1.5,2,2.5,3,4,5].map(function(c){ return '<option' + (S.recCap == c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select> 倍以上 ・ 最大20点</div>';
+    var bt = S.recBt, P = probs(R, bt), cand = Object.keys(P).sort(function(a,b){ return P[b]-P[a]; }), tk = [], inv = 0;
+    cand.forEach(function(k){ if (tk.length >= 20) return; var o = oddsOf(R, bt, k);
+      if (o > 0) { if (1/(inv + 1/o) < S.recCap) return; inv += 1/o; tk.push(k); } else if (!R.od && tk.length < 6) tk.push(k); });
+    h += '<p class="note" style="padding-top:0">AIの当たる率が高い順に、合成オッズが目安を切らないところまで自動で入れます' + (R.od ? '' : '(オッズが出るまでは確率の高い6点だけ)') + '。</p>' + resBox(R, bt, tk);
+  } else if (S.tool == 'form') {
+    var bt2 = S.ruBt, two = /^2|wide/.test(bt2), ord = /t$/.test(bt2), lab = ord ? ['1着','2着','3着'] : ['1頭目','2頭目','3頭目'];
+    h += btSel('ruBt');
+    R.boats.forEach(function(x){ h += '<div class="fb' + (two ? ' two' : '') + '"><span class="nm">' + sq(x.b) + x.nm + '<small>' + pct(W(R)[x.b], 0) + '</small></span>'
+      + [1,2,3].slice(0, two ? 2 : 3).map(function(i){ return '<button class="tg' + (S.f[i].indexOf(x.b) >= 0 ? ' on' : '') + '" data-f="' + i + '" data-b="' + x.b + '">' + lab[i-1] + '</button>'; }).join('') + '</div>'; });
+    var tk2 = [], add = function(k){ if (tk2.indexOf(k) < 0) tk2.push(k); };
+    S.f[1].forEach(function(a){ S.f[2].forEach(function(b){ if (a == b) return; if (two) add(ord ? a+'-'+b : srt([a,b]));
+      else S.f[3].forEach(function(c){ if (c == a || c == b) return; add(ord ? a+'-'+b+'-'+c : srt([a,b,c])); }); }); });
+    h += resBox(R, bt2, tk2) + '<a class="btn ghost" data-act="f0">全部はずす</a>';
+  } else {
+    h += btSel('ruBt') + '<p class="note" style="padding-top:0">「あり」の艇だけで組める目を全部出します(「なし」の艇は入れない)。「1着固定」はその艇の頭だけ(連単のとき)。</p>';
+    R.boats.forEach(function(x){ var a = S.aru[x.b] || 'on';
+      h += '<div class="fb"><span class="nm">' + sq(x.b) + x.nm + '<small>' + pct(W(R)[x.b], 0) + '</small></span>' + [['on','あり'],['off','なし'],['head','1着固定']].map(function(z){ return '<button class="tg' + (z[0] == 'off' ? ' no' : '') + (a == z[0] ? ' on' : '') + '" data-aru="' + z[0] + '" data-b="' + x.b + '">' + z[1] + '</button>'; }).join('') + '</div>'; });
+    var bt3 = S.ruBt, ord3 = /t$/.test(bt3), use = R.boats.map(function(x){ return x.b; }).filter(function(b){ return (S.aru[b] || 'on') != 'off'; }), hd = use.filter(function(b){ return S.aru[b] == 'head'; }), tk3 = [];
+    var add3 = function(k){ if (tk3.indexOf(k) < 0) tk3.push(k); };
+    use.forEach(function(a){ if (ord3 && hd.length && hd.indexOf(a) < 0) return; use.forEach(function(b){ if (a == b) return;
+      if (/^2|wide/.test(bt3)) add3(ord3 ? a+'-'+b : srt([a,b]));
+      else use.forEach(function(c){ if (c == a || c == b) return; add3(ord3 ? a+'-'+b+'-'+c : srt([a,b,c])); }); }); });
+    if (!ord3 && hd.length) tk3 = tk3.filter(function(k){ return hd.every(function(b){ return k.split('-').map(Number).indexOf(b) >= 0; }); });
+    h += resBox(R, bt3, tk3);
+  }
+  return h; }
+function bind(R){
+  var P = document.getElementById('pane'), re = function(){ P.innerHTML = pane(R); bind(R); };
+  P.querySelectorAll('[data-ai]').forEach(function(a){ a.onclick = function(){ if (a.classList.contains('dis')) return; S.ai = a.dataset.ai; re(); }; });
+  P.querySelectorAll('[data-ex]').forEach(function(a){ a.onclick = function(){ S.ex = a.dataset.ex; re(); }; });
+  P.querySelectorAll('[data-sc]').forEach(function(a){ a.onchange = function(){ S.sumc[a.dataset.sc] = a.checked; re(); }; });
+  P.querySelectorAll('[data-obt]').forEach(function(a){ a.onclick = function(){ S.oddsBt = a.dataset.obt; re(); }; });
+  P.querySelectorAll('[data-tool]').forEach(function(a){ a.onclick = function(){ S.tool = a.dataset.tool; re(); }; });
+  P.querySelectorAll('[data-btsel]').forEach(function(a){ a.onchange = function(){ S[a.dataset.btsel] = a.value; re(); }; });
+  var cap = P.querySelector('#cap'); if (cap) cap.onchange = function(){ S.recCap = +cap.value; re(); };
+  P.querySelectorAll('[data-f]').forEach(function(a){ a.onclick = function(){ var L = S.f[a.dataset.f], b = +a.dataset.b, i = L.indexOf(b); if (i >= 0) L.splice(i, 1); else L.push(b); re(); }; });
+  P.querySelectorAll('[data-aru]').forEach(function(a){ a.onclick = function(){ S.aru[+a.dataset.b] = a.dataset.aru; re(); }; });
+  var f0 = P.querySelector('[data-act="f0"]'); if (f0) f0.onclick = function(){ S.f = {1:[],2:[],3:[]}; re(); };
+  P.querySelectorAll('[data-cell]').forEach(function(a){ a.onclick = function(){ var k = a.dataset.cell, key = R.j + '_' + R.r, bt = S.oddsBt;
+    var i = MEMO.findIndex(function(m){ return m.k == key && m.bt == bt && m.t == k; }); if (i >= 0) MEMO.splice(i, 1); else MEMO.push({k:key, bt:bt, t:k}); saveMemo(); re(); memoBtn(); }; });
+  P.querySelectorAll('[data-addmemo]').forEach(function(a){ a.onclick = function(){ var z = a.dataset.addmemo.split('|'), key = R.j + '_' + R.r;
+    z[1].split(',').forEach(function(t){ if (t && !MEMO.some(function(m){ return m.k == key && m.bt == z[0] && m.t == t; })) MEMO.push({k:key, bt:z[0], t:t}); }); saveMemo(); memoBtn(); a.textContent = '入れました(メモ ' + MEMO.length + '点)'; }; });
 }
-init();
-setTimeout(function(){ location.reload(); }, 180000);   // 3分ごとに最新へ
+function memoBtn(){ var b = document.getElementById('memoBtn'); if (!b) { b = document.createElement('button'); b.id = 'memoBtn'; b.className = 'memo'; document.body.appendChild(b); b.onclick = openMemo; }
+  b.innerHTML = '<b>' + MEMO.length + '</b>買い目メモ'; b.style.display = MEMO.length ? 'flex' : 'none'; }
+function openMemo(){
+  var by = {}; MEMO.forEach(function(m){ var g = m.k + '|' + m.bt; (by[g] = by[g] || []).push(m.t); });
+  var h = '<div class="sheet"><div class="hd">買い目メモ <a id="mclose">×</a></div>';
+  Object.keys(by).forEach(function(g){ var z = g.split('|'), jr = z[0].split('_'), R = race(+jr[0], +jr[1]); if (!R) return;
+    h += '<div class="box" style="margin-top:0;padding:10px 0"><h3 style="padding:0 14px">' + R.v + ' ' + R.r + 'R ' + BT[z[1]] + ' <small style="color:#888;font-weight:400">締切 ' + R.dl + '</small></h3>' + resBox(R, z[1], by[g], true) + '</div>'; });
+  h += '<button class="btn ghost" id="mclear">メモを空にする</button></div>';
+  var s = document.getElementById('sheet'); s.innerHTML = h;
+  document.getElementById('mclose').onclick = function(){ s.innerHTML = ''; };
+  document.getElementById('mclear').onclick = function(){ MEMO = []; saveMemo(); s.innerHTML = ''; memoBtn(); route(); }; }
+window.addEventListener('hashchange', function(){ route(); window.scrollTo(0, 0); });
+route(); memoBtn();
+// 3分ごとに最新のデータを読み直す(選んでいる組み合わせ・メモはそのまま)
+setInterval(function(){ fetch('data.json?t=' + Date.now()).then(function(r){ return r.json(); }).then(function(d){
+  if (d.updated == D.updated) return; D = d; if (!document.getElementById('sheet').innerHTML) { var y = window.scrollY; route(); window.scrollTo(0, y); } }).catch(function(){}); }, 180000);
 </script>
 </body>
 </html>
