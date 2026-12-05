@@ -1,7 +1,0 @@
-&W.abort(),W=new AbortController;const i=W.signal,o=yield H("/m_txt/"+d.value+"/bc_rc1_"+k.value+"_"+d.value+".txt",{signal:i},"");v.value=o.data.l
-`:"/txt",s=j.value==="F"?`/txt/replay/${l}`:"/m_txt",o=yield V(`${s}/${i.value}/bc_rs1_2_${k.value}_${i.value}_${$.value}.txt`,{signal:t},"");f.value=o.data;let u=[];Object.entries(f.va
-fl:d[v+1],st:d[v+2],kimari:u[d[v]]},T++;const p=(D=(R=(yield V(`${a}/${i.value}/bc_rs1_${k.value}_${i.value}_${$.value}.txt`,{signal:t})).data[1])==null?void 0:R[0])!=null?D:"";g.valu
-gth:12},(p,m)=>A(this,null,function*(){const _=m+1,l=yield H(`/m_txt/${d.value}/bc_rs2_${k.value}_${d.value}_${_.toString().padStart(2,"0")}.txt`,{signal:i},"");t[_]=l.data.length>0?l.data:[]})))
-ngth:12},(p,m)=>A(this,null,function*(){const _=m+1,r=(yield H(`/txt/${d.value}/bc_rs2_${k.value}_${d.value}_${_.toString().padStart(2,"0")}.txt`,{signal:i})).data;a[_]=r.length>0?r[1][0]:[]}))),
-t){return ge(this,null,function*(){e=e.padStart(2,"0");const{data:n}=yield st(`/api_txt/getEndRaceList2_${t}_${e}.json`,{});if(n.length==0||n.return_info[0].Holding_info.length==
-tion*(){s&&s.abort(),s=new AbortController;const r=s.signal,{data:l}=yield st(`/api_txt/getHoldingList2_${e.value}.json`,{signal:r});n.value=l});return{dataHoldingList:n,fetchHold

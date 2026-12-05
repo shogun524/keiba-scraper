@@ -4,12 +4,12 @@
 使い方: python scripts/predict_day.py 2026-12-06 site/boat   (BOATCASTの取得は --fetch のときだけ)
 """
 import os, sys, json, re, time, datetime as dt, urllib.request
-import numpy as np, pandas as pd, lightgbm as lgb
+import numpy as np, pandas as pd, lightgbm as lgb, unicodedata
 sys.path.insert(0, os.path.dirname(__file__))
 from features import PRE, POST_T, KEY, in_race, post_features, sum_theory
 from parse_mbrace import parse_b, read
 from parse_bc import parse_tkz, parse_ori
-from fetch_boatcast import get, H
+from fetch_boatcast import get, H, UA as UA_H
 
 NAME = {1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜名湖",7:"蒲郡",8:"常滑",9:"津",10:"三国",11:"びわこ",12:"住之江",
         13:"尼崎",14:"鳴門",15:"丸亀",16:"児島",17:"宮島",18:"徳山",19:"下関",20:"若松",21:"芦屋",22:"福岡",23:"唐津",24:"大村"}
@@ -121,6 +121,79 @@ def odds_live(df, day, fetch):
     json.dump(cache, open(path, "w"))
     return cache
 
+GRADE_MAP = {"SG": "SG", "G1": "G1", "PG1": "G1", "G2": "G2", "G3": "G3", "IP": "一般"}
+
+def guess_grade(title):
+    """開催一覧が取れないとき(翌日分など)に大会名からグレードを推定"""
+    t = unicodedata.normalize("NFKC", title or "")
+    if re.search(r"ヤングダービー|レディースチャンピオン|マスターズチャンピオン|クイーンズクライマックス|BBC", t): return "G1"
+    if re.search(r"グランプリ|クラシック|オールスター|グラチャン|オーシャンカップ|メモリアル|ダービー|チャレンジカップ|SG", t): return "SG"
+    if re.search(r"周年|地区選|ダイヤモンド|ゴールデンレース|G1", t): return "G1"
+    if re.search(r"モーターボート大賞|MB大賞|レディースオールスター|全日本王座", t): return "G2"
+    if re.search(r"オールレディース|ヴィーナス|ビーナス|マスターズリーグ|企業杯|イースタンヤング|ウエスタンヤング|キングカップ|Ｇ３|G3", t): return "G3"
+    return "一般"
+
+def holding(day, fetch):
+    """BOATCASTの開催一覧(getHoldingList2): 場ごとのグレード・大会名・何日目"""
+    path = f"live/hold_{day:%Y%m%d}.json"
+    if fetch and not os.path.exists(path):
+        try:
+            b = urllib.request.urlopen(urllib.request.Request(f"{H}/api_txt/getHoldingList2_{day:%Y%m%d}.json", headers=UA_H), timeout=30).read()
+            d = json.loads(b.decode("utf-8"))
+            out = {int(v["RaceStudiumNo"]): dict(gr=GRADE_MAP.get(v.get("RaceGrade"), "一般"), title=unicodedata.normalize("NFKC", v.get("HoldingTitle") or ""),
+                                                  day=unicodedata.normalize("NFKC", v.get("DailyTitle") or "").replace(" ", ""), lady=v.get("RaceKbn") == 2,
+                                                  night=v.get("NighterFlag")) for v in d.get("return_info", [])}
+            if out: json.dump(out, open(path, "w"), ensure_ascii=False)
+        except Exception as e:
+            print("[WARN] 開催一覧", e)
+    try:
+        return {int(k): v for k, v in json.load(open(path)).items()}
+    except (OSError, ValueError):
+        return {}
+
+def parse_rs(rs1, rs2):
+    """結果(bc_rs1: 着順・ST・決まり手・天候 / bc_rs2: 払戻)"""
+    out = {"order": [], "st": {}, "kimarite": "", "weather": "", "pay": []}
+    L = [l.split("\t") for l in (rs1 or "").split("\n")[2:] if l.strip()]
+    Z = str.maketrans("１２３４５６７８９０", "1234567890")
+    for c in L[:6]:
+        if len(c) >= 3 and c[1].strip().isdigit():
+            out["order"].append(dict(f=c[0].translate(Z).strip(), b=int(c[1]), nm=c[2].replace("　", " ").split()[0] + (c[2].replace("　", " ").split()[1] if len(c[2].replace("　", " ").split()) > 1 else ""), t=(c[3] if len(c) > 3 else "").strip()))
+    for c in L[6:12]:
+        if len(c) >= 2 and c[0].strip().isdigit():
+            out["st"][c[0].strip()] = (c[2].strip() if len(c) > 2 else "") + c[1].strip()
+            if len(c) > 3 and c[3].strip(): out["kimarite"] = c[3].strip()
+    if len(L) > 12: out["course"] = [x for x in L[12] if x.strip()]
+    if len(L) > 13: out["weather"] = " ".join(x for x in L[13] if x.strip())
+    P = [l.split("\t") for l in (rs2 or "").split("\n")[2:] if l.strip()]
+    lab = ["2連単", "2連複", "3連単", "3連複", "拡連複", "拡連複", "拡連複"]
+    for i, c in enumerate(P[:7]):
+        c = [x.strip() for x in c if x.strip()]
+        if "円" not in c: continue
+        k = c.index("円"); nums = [x for x in c[:k - 1] if x.isdigit()]
+        sep = "=" if "=" in c[:k] else "-"
+        out["pay"].append(dict(bt=lab[i], c=sep.join(nums) if lab[i] != "3連複" else "=".join(nums), y=int(c[k - 1].replace(",", "")), pop=int(c[k + 1]) if len(c) > k + 1 and c[k + 1].isdigit() else None))
+    return out if out["order"] else None
+
+def results_live(df, day, fetch):
+    path = f"live/res_{day:%Y%m%d}.json"
+    cache = json.load(open(path)) if os.path.exists(path) else {}
+    if not fetch: return cache
+    now = dt.datetime.now(JST); ymd = f"{day:%Y%m%d}"
+    for (jcd, rno), g in df.groupby(["jcd_i", "rno"]):
+        k = f"{int(jcd)}_{int(rno)}"
+        if k in cache and cache[k].get("pay"): continue
+        dl = g["deadline"].iloc[0]
+        if not isinstance(dl, str): continue
+        t = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
+        if now < t + dt.timedelta(minutes=4): continue
+        j = f"{int(jcd):02d}"; r = f"{int(rno):02d}"
+        res = parse_rs(get(f"{H}/txt/{j}/bc_rs1_{ymd}_{j}_{r}.txt"), get(f"{H}/txt/{j}/bc_rs2_{ymd}_{j}_{r}.txt"))
+        if res: cache[k] = res
+        time.sleep(0.1)
+    json.dump(cache, open(path, "w"), ensure_ascii=False)
+    return cache
+
 def predict(df, prefix, models, feats, base=None):
     for tg in ["win", "top2", "top3"]:
         m = models[tg]
@@ -183,6 +256,7 @@ def main():
     rf["q50"] = np.exp(lgb.Booster(model_file="models/manshu_q50.txt").predict(rf[RF]))
     MAN = {(int(r.jcd), int(r.rno)): (round(float(r.man), 3), int(round(r.q50, -1))) for r in rf.itertuples()}
     OD = odds_live(df, day, fetch)
+    HOLD = holding(day, fetch); RES = results_live(df, day, fetch)
     races = []
     for (jcd, rno), g in df.sort_values(["jcd", "rno", "boat"]).groupby(["jcd", "rno"]):
         r0 = g.iloc[0]
@@ -199,7 +273,9 @@ def main():
         races.append(dict(j=int(jcd), v=NAME[int(jcd)], r=int(rno), dl=r0.get("deadline"), cl=r0.get("race_class"), ti=r0.get("title"),
                           third=("まわり足" if pick.get(int(jcd)) == "turn" else "直線"), at=at.get(f"{jcd}_{rno}"),
                           man=MAN.get((int(jcd), int(rno)), (None, None))[0], q50=MAN.get((int(jcd), int(rno)), (None, None))[1],
-                          od=OD.get(f"{int(jcd)}_{int(rno)}"), sub=g["title"].iloc[0] if "title" in g else "",
+                          od=OD.get(f"{int(jcd)}_{int(rno)}"), res=RES.get(f"{int(jcd)}_{int(rno)}"),
+                          gr=(HOLD.get(int(jcd)) or {}).get("gr") or guess_grade(r0.get("title")),
+                          ct=(HOLD.get(int(jcd)) or {}).get("title") or "", dy=(HOLD.get(int(jcd)) or {}).get("day") or "",
                           boats=boats, tri_pre=[[k, round(v, 4)] for k, v in harville(pw)], tri_post=[[k, round(v, 4)] for k, v in harville(qw)] if len(qw) == 6 else []))
     os.makedirs(out, exist_ok=True)
     import hashlib
