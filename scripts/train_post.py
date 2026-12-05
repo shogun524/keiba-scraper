@@ -17,15 +17,26 @@ def load():
     f["jcd"] = f["jcd"].astype("category")
     return f
 
+def add_racer(f):
+    """選手ごとの「sumの効きやすさ」(sum_effect.py が作る data/racer_sum.csv)"""
+    R = pd.read_csv("data/racer_sum.csv")[["toban", "sum_sens"]]
+    f = f.drop(columns=[c for c in ["sum_sens", "sum_sens_x"] if c in f]).merge(R, on="toban", how="left")
+    f["sum_sens_x"] = np.log(f["sum_sens"].fillna(1.0)) * (-f["sum_dev"])
+    return f
+
 def main():
+    import sum_effect
     f = load(); f["ym"] = f["date"].astype(str).str[:6]
     months = sorted(f["ym"].unique()); test_m = months[-1] if f[f.ym == months[-1]].groupby(KEY).ngroups > 3000 else months[-2]
     # 展示タイムまでのAI(2023-24の大量データで学習済み)の出力を土台にして、BOATCASTの分だけ上乗せで学習する
     for tg in ["win", "top2", "top3"]:
         bm = lgb.Booster(model_file=f"models/post_{tg}.txt"); f[f"base_{tg}"] = bm.predict(f[PRE + POST_T], raw_score=True)
+    sum_effect.main(test_m + "01")          # テスト月より前だけで選手の効きやすさを作る(テストの答えを使わない)
+    f = add_racer(f)
     tr, te = f[f.ym < test_m], f[f.ym == test_m].copy()
     va = tr[tr.ym == tr.ym.max()]; tr2 = tr[tr.ym < tr.ym.max()]
     print("学習", sorted(tr2.ym.unique()), "早期終了", va.ym.max(), "テスト", test_m, "races", te.groupby(KEY).ngroups)
+    fa = None
     for tg in ["win", "top2", "top3"]:
         m = lgb.train(P, lgb.Dataset(tr2[FEATS], tr2[tg], init_score=tr2[f"base_{tg}"]), 3000,
                       valid_sets=[lgb.Dataset(va[FEATS], va[tg], init_score=va[f"base_{tg}"])], callbacks=[lgb.early_stopping(100, verbose=False)])
@@ -34,7 +45,9 @@ def main():
             best = m.best_iteration
             imp = pd.Series(m.feature_importance("gain"), index=FEATS).sort_values(ascending=False); print((imp / imp.sum()).head(12).round(3).to_dict())
         # 全期間で作り直し(同じ回数)
-        mf = lgb.train(P, lgb.Dataset(f[FEATS], f[tg], init_score=f[f"base_{tg}"]), max(m.best_iteration, 20))
+        if fa is None:
+            sum_effect.main("20990101"); fa = add_racer(f)   # 本番用: 全期間で作り直す
+        mf = lgb.train(P, lgb.Dataset(fa[FEATS], fa[tg], init_score=fa[f"base_{tg}"]), max(m.best_iteration, 20))
         mf.save_model(f"models/post2_{tg}.txt")
     for name in ["pre", "post"]:
         feats = PRE if name == "pre" else PRE + POST_T
