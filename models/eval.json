@@ -1,0 +1,45 @@
+{
+ "base": {
+  "races": 51949,
+  "logloss": 1.3366999626159668,
+  "top_hit": 0.5544
+ },
+ "pre": {
+  "races": 51949,
+  "logloss": 1.1779,
+  "top_hit": 0.5745,
+  "top_features": {
+   "rb_win_dev": 0.641,
+   "rb_win_rk": 0.124,
+   "r_win_dev": 0.026,
+   "nat_win_dev": 0.022,
+   "jcd": 0.02,
+   "rb_top2": 0.016,
+   "jb_win": 0.015,
+   "boat": 0.013,
+   "jb_top2": 0.009,
+   "jb_top3": 0.008,
+   "motor_2r_dev": 0.007,
+   "rb_win": 0.007
+  }
+ },
+ "post": {
+  "races": 51949,
+  "logloss": 1.1659,
+  "top_hit": 0.5786,
+  "top_features": {
+   "rb_win_dev": 0.706,
+   "rb_win_rk": 0.059,
+   "nat_win_dev": 0.027,
+   "tenji_dev": 0.021,
+   "jcd": 0.02,
+   "rb_top2": 0.02,
+   "r_win_dev": 0.013,
+   "jb_win": 0.011,
+   "tenji_rk": 0.009,
+   "jb_top3": 0.009,
+   "r_st_v_dev": 0.006,
+   "jb_top2": 0.006
+  }
+ }
+}

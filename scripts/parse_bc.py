@@ -35,7 +35,7 @@ def parse_ori(txt):
     L = [l for l in txt.split("\n")[1:] if l.strip()]
     if len(L) < 3: return {}
     head = [re.sub(r"\s|　", "", h) for h in L[1].split("\t")]
-    cols = [ORI.get(h) for h in head]
+    cols = [next((v for k, v in ORI.items() if k in h), None) for h in head]   # 「半周ラップ」なども拾う
     out = {}
     for l in L[2:8]:
         c = l.split("\t")
