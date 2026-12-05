@@ -59,24 +59,19 @@ def pre_features(df, hist):
         df = in_race(df, c, asc=(c == "r_st_v"))
     return df
 
-def sum_theory(df, w=None):
-    """sum理論: 一周+展示+直線(+まわり足)を艇ごとに足し、6艇平均との差。小さい(マイナス)ほど良い。
-    w: 場ごとの重み {jcd: {col: weight}}(無ければ単純合計)。半周しかない場は半周を一周の代わりに使う"""
-    lap = df["ori_lap"].fillna(df["ori_half"] * 2 if "ori_half" in df else np.nan)
-    parts = {"tenji": df["tenji"], "lap": lap, "str": df.get("ori_str"), "turn": df.get("ori_turn")}
-    raw = sum(parts[k].fillna(0) for k in ["tenji", "lap", "str"] if parts[k] is not None)
-    ok = parts["tenji"].notna() & lap.notna()
-    df["sum_raw"] = raw.where(ok)
+def sum_theory(df, pick=None):
+    """sum理論: 一周 + 展示 + (直線 か まわり足 の、その場で効くほう1つ) を艇ごとに足し、6艇平均との差。
+    マイナス(平均より小さい)ほど良い。pick: {jcd: "str" or "turn"}(無い場は直線、直線が無ければまわり足)。
+    桐生は一周が無く半周なので半周×2で代用"""
+    lap = df["ori_lap"].fillna(df["ori_half"] * 2)
+    jc = df["jcd"].astype(int)
+    choice = jc.map(lambda j: (pick or {}).get(int(j), (pick or {}).get(str(int(j)), "str")))
+    third = np.where(choice == "turn", df["ori_turn"], df["ori_str"])
+    third = pd.Series(third, index=df.index).fillna(df["ori_turn"].where(choice != "turn")).fillna(df["ori_str"].where(choice == "turn"))
+    df["sum_third"] = choice
+    df["sum_raw"] = (df["tenji"] + lap + third).where(df["tenji"].notna() & lap.notna() & third.notna())
     df["sum_dev"] = df["sum_raw"] - df.groupby(KEY)["sum_raw"].transform("mean")
-    if w:
-        ws = pd.Series(0.0, index=df.index)
-        for k in ["tenji", "lap", "str", "turn"]:
-            col = parts[k]
-            if col is None: continue
-            dev = col - col.groupby([df[c] for c in KEY]).transform("mean")
-            wk = df["jcd"].map(lambda j: (w.get(int(j)) or {}).get(k, 0.0))
-            ws = ws + (dev.fillna(0) * wk)
-        df["sum_w"] = ws.where(ok)
+    df["sum_rk"] = df.groupby(KEY)["sum_raw"].rank(method="min")
     return df
 
 def post_features(df, w=None):
@@ -92,11 +87,10 @@ def post_features(df, w=None):
     if "weight" in df:
         df["w_diff"] = df["weight"] - df["bweight"]
     df = sum_theory(df, w)
-    if "sum_w" in df: df = in_race(df, "sum_w")
     return df
 
 PRE = ["boat", "jcd", "dist", "age", "bweight", "cls_n", "nat_win", "nat_2r", "loc_win", "loc_2r", "motor_2r", "boat_2r", "rc_final", "rc_sel",
        "r_n", "r_win", "r_top2", "r_top3", "r_st_v", "r_st_f", "rb_n", "rb_win", "rb_top2", "rb_top3", "rj_n", "rj_win", "rj_top3",
        "jb_win", "jb_top2", "jb_top3"] + [f"{c}_{s}" for c in ["nat_win", "nat_2r", "loc_win", "motor_2r", "boat_2r", "cls_n", "r_win", "r_top3", "r_st_v", "rb_win"] for s in ("rk", "dev")]
 POST_T = ["tenji", "tenji_rk", "tenji_dev", "ex_course", "ex_course_diff", "ex_st", "ex_st_rk", "ex_st_dev", "ex_f", "adj", "tilt", "w_diff"]
-POST_O = [f"{c}{s}" for c in ORI for s in ("", "_rk", "_dev")] + ["sum_dev", "sum_w", "sum_w_rk", "sum_w_dev"]
+POST_O = [f"{c}{s}" for c in ORI for s in ("", "_rk", "_dev")] + ["sum_dev", "sum_rk"]
