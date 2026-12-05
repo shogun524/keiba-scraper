@@ -2,30 +2,38 @@ name: ボートレース データ取得
 on:
   push:
     branches: [boat]
-    paths: [".github/workflows/boat_fetch.yml", "scripts/fetch_mbrace.py", "fetch_range.txt"]
+    paths: ["mb_months.txt", "scripts/fetch_mbrace.py", ".github/workflows/boat_fetch.yml"]
 permissions:
   contents: write
-concurrency:
-  group: boat-fetch
-  cancel-in-progress: false
 jobs:
-  fetch:
+  months:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    outputs:
+      m: ${{ steps.m.outputs.m }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: echo "m=$(python3 -c "import json;print(json.dumps(open('mb_months.txt').read().split()))")" >> $GITHUB_OUTPUT
+  fetch:
+    needs: months
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        m: ${{ fromJson(needs.months.outputs.m) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - name: 取得
         run: |
-          read A B < fetch_range.txt
-          python scripts/fetch_mbrace.py "$A" "$B" raw
-          du -sh raw; find raw -name '*.lzh' | wc -l
+          A="${{ matrix.m }}-01"
+          B=$(python3 -c "import datetime as d,calendar as c;y,m=map(int,'${{ matrix.m }}'.split('-'));e=d.date(y,m,c.monthrange(y,m)[1]);print(min(e,d.date.today()-d.timedelta(days=1)))")
+          python scripts/fetch_mbrace.py "$A" "$B" raw | tail -2
       - name: 保存
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add raw
-          git commit -m "ボートレース生データ $(cat fetch_range.txt)" || exit 0
-          git pull --rebase -q origin boat || true
-          git push origin HEAD:boat
+          git config user.name "github-actions[bot]"; git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add raw/B raw/K 2>/dev/null; git commit -qm "mbrace ${{ matrix.m }}" || exit 0
+          for i in 1 2 3 4 5 6 7 8 9 10; do git pull --rebase -q origin boat && git push -q origin HEAD:boat && break; sleep $((RANDOM % 20 + 5)); done

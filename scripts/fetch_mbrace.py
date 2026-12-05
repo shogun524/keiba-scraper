@@ -38,7 +38,7 @@ def main():
         for kind in ("B", "K"):
             r = fetch(kind, d, out); cnt[r] = cnt.get(r, 0) + 1
             if r != "skip":
-                time.sleep(0.7)
+                time.sleep(0.2)
         if d.day == 1:
             print(d, cnt, flush=True)
         d += dt.timedelta(days=1)
