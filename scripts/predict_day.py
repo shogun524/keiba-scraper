@@ -149,6 +149,14 @@ def holding(day, fetch):
     try:
         return {int(k): v for k, v in json.load(open(path)).items()}
     except (OSError, ValueError):
+        pass
+    # 翌日分の開催一覧はまだ出ていないことが多い → 前日の同じ場(同じ節の続き)のグレードを使う
+    prev = day - dt.timedelta(days=1)
+    if fetch: holding(prev, True) if not os.path.exists(f"live/hold_{prev:%Y%m%d}.json") and prev >= dt.date.today() - dt.timedelta(days=1) else None
+    try:
+        P = {int(k): v for k, v in json.load(open(f"live/hold_{prev:%Y%m%d}.json")).items()}
+        return {k: dict(v, day="") for k, v in P.items() if v.get("day") not in ("最終日",)}
+    except (OSError, ValueError):
         return {}
 
 def parse_rs(rs1, rs2):
