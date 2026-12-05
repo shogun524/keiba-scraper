@@ -44,6 +44,22 @@ def base_table(prog, res):
     df["cls_n"] = df["cls"].map({"A1": 4, "A2": 3, "B1": 2, "B2": 1})
     rc = df["race_class"].fillna("")
     df["rc_final"] = rc.str.contains("優勝").astype(int); df["rc_sel"] = rc.str.contains("選抜|特選|準優|選出|ドリーム|特賞").astype(int)
+    add_grade(df)
+    return df
+
+GR_N = {"一般": 0, "G3": 1, "G2": 2, "G1": 3, "SG": 4}
+def add_grade(df, gr=None):
+    """グレード(0=一般,1=G3,2=G2,3=G1,4=SG)と女子戦。gr: 予測時に開催一覧から分かっていれば {jcd: "G1"}"""
+    import importlib, os, sys
+    sys.path.insert(0, os.path.dirname(__file__))
+    from predict_day import guess_grade
+    t = df["title"].fillna("") if "title" in df else pd.Series("", index=df.index)
+    m = {x: guess_grade(x) for x in t.unique()}
+    g = t.map(m)
+    if gr:
+        g = df["jcd"].astype(int).map(lambda j: gr.get(int(j))).fillna(g)
+    df["gr_n"] = g.map(GR_N).fillna(0).astype(int)
+    df["lady"] = t.str.contains("レディース|ヴィーナス|ビーナス|女子").astype(int)
     return df
 
 def pre_features(df, hist):
@@ -89,7 +105,7 @@ def post_features(df, w=None):
     df = sum_theory(df, w)
     return df
 
-PRE = ["boat", "jcd", "dist", "age", "bweight", "cls_n", "nat_win", "nat_2r", "loc_win", "loc_2r", "motor_2r", "boat_2r", "rc_final", "rc_sel",
+PRE = ["boat", "jcd", "gr_n", "lady", "dist", "age", "bweight", "cls_n", "nat_win", "nat_2r", "loc_win", "loc_2r", "motor_2r", "boat_2r", "rc_final", "rc_sel",
        "r_n", "r_win", "r_top2", "r_top3", "r_st_v", "r_st_f", "rb_n", "rb_win", "rb_top2", "rb_top3", "rj_n", "rj_win", "rj_top3",
        "jb_win", "jb_top2", "jb_top3"] + [f"{c}_{s}" for c in ["nat_win", "nat_2r", "loc_win", "motor_2r", "boat_2r", "cls_n", "r_win", "r_top3", "r_st_v", "rb_win"] for s in ("rk", "dev")]
 POST_T = ["tenji", "tenji_rk", "tenji_dev", "ex_course", "ex_course_diff", "ex_st", "ex_st_rk", "ex_st_dev", "ex_f", "adj", "tilt", "w_diff"]

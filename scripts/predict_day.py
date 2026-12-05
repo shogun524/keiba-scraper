@@ -126,6 +126,10 @@ GRADE_MAP = {"SG": "SG", "G1": "G1", "PG1": "G1", "G2": "G2", "G3": "G3", "IP": 
 def guess_grade(title):
     """開催一覧が取れないとき(翌日分など)に大会名からグレードを推定"""
     t = unicodedata.normalize("NFKC", title or "")
+    t = re.sub(r"\s*\d+日目$", "", t)
+    if re.search(r"BTS|ボートピア|ミニボートピア|オラレ", t): return "一般"   # 場外発売所の記念・冠協賛は一般戦
+    # 各場の周年記念(G1)の名前
+    if re.search(r"赤城雷神杯|戸田プリムローズ|江戸川大賞|トーキョー・ベイ・カップ|ウェイキーカップ|浜名湖賞|竹島特別|トコタンキング|ツッキー王座|北陸艇王|びわこ大賞|太閤賞|センプルカップ|大渦大賞|京極賞|児島キングカップ|宮島チャンピオンカップ|徳山クラウン|競帝王|全日本覇者|全日本王座|福岡チャンピオンカップ|全日本王者|海の王者", t): return "G1"
     if re.search(r"ヤングダービー|レディースチャンピオン|マスターズチャンピオン|クイーンズクライマックス|BBC", t): return "G1"
     if re.search(r"グランプリ|クラシック|オールスター|グラチャン|オーシャンカップ|メモリアル|ダービー|チャレンジカップ|SG", t): return "SG"
     if re.search(r"周年|地区選|ダイヤモンド|ゴールデンレース|G1", t): return "G1"
@@ -210,6 +214,8 @@ def predict(df, prefix, models, feats, base=None):
         else:
             z = m.predict(df[feats], raw_score=True) + df[f"_b_{tg}"]
             df[f"{prefix}_{tg}"] = 1 / (1 + np.exp(-z))
+    # 1着率はわずかに控えめに出るので、2025年で合わせた指数(1.03)で強弱をつけ直す(2026年で確認: 外れ具合 1.1771→1.1761)
+    df[f"{prefix}_win"] = df[f"{prefix}_win"] ** 1.03
     s = {"win": 1, "top2": 2, "top3": 3}
     for tg, k in s.items():   # レース内で合計が 1/2/3 になるように
         df[f"{prefix}_{tg}"] = df[f"{prefix}_{tg}"] / df.groupby(KEY)[f"{prefix}_{tg}"].transform("sum") * k
@@ -234,6 +240,9 @@ def main():
     df = program(day)
     df["jcd_i"] = df["jcd"]
     df = attach_snap(df)
+    from features import add_grade
+    HOLD0 = holding(day, fetch)
+    add_grade(df, {j: v.get("gr") for j, v in HOLD0.items() if v.get("gr")})
     df["jcd"] = pd.Categorical(df["jcd_i"], categories=sorted(pd.read_csv("snap/jb.csv")["jcd"].unique()))
     M = lambda n: {tg: lgb.Booster(model_file=f"models/{n}_{tg}.txt") for tg in ["win", "top2", "top3"]}
     df = predict(df, "pre", M("pre"), PRE)
@@ -282,7 +291,7 @@ def main():
                           third=("まわり足" if pick.get(int(jcd)) == "turn" else "直線"), at=at.get(f"{jcd}_{rno}"),
                           man=MAN.get((int(jcd), int(rno)), (None, None))[0], q50=MAN.get((int(jcd), int(rno)), (None, None))[1],
                           od=OD.get(f"{int(jcd)}_{int(rno)}"), res=RES.get(f"{int(jcd)}_{int(rno)}"),
-                          gr=(HOLD.get(int(jcd)) or {}).get("gr") or guess_grade(r0.get("title")),
+                          gr=(HOLD.get(int(jcd)) or {}).get("gr") or guess_grade(r0.get("title")), gn=int(r0.get("gr_n") or 0),
                           ct=(HOLD.get(int(jcd)) or {}).get("title") or "", dy=(HOLD.get(int(jcd)) or {}).get("day") or "",
                           boats=boats, tri_pre=[[k, round(v, 4)] for k, v in harville(pw)], tri_post=[[k, round(v, 4)] for k, v in harville(qw)] if len(qw) == 6 else []))
     os.makedirs(out, exist_ok=True)

@@ -15,6 +15,8 @@ def parse_b(txt, ymd):
     for l in txt.split("\n"):
         m = re.match(r"^(\d\d)BBGN", l)
         if m: jcd = int(m.group(1)); title = None; continue
+        if jcd is not None and title is not None and not title.startswith("@") and l.startswith("          ") and l.strip() and "＊" not in l and "－" not in l and "第" not in l.strip()[:1]:
+            title = "@" + nk(l).strip() + " " + title.split(" ")[-1] if " " in title else "@" + nk(l).strip(); continue   # 全角で長い正式名(先頭行は途中で切れる)
         if jcd is not None and title is None and l.startswith("ボートレース"):
             mt = re.search(r"\d+月\s*\d+日\s+(.*?)\s+第\s*(\d+)日", nk(l))
             title = f"{mt.group(1).strip()} {mt.group(2)}日目" if mt else ""; continue
@@ -31,7 +33,7 @@ def parse_b(txt, ymd):
         if m and rno:
             g = m.groups()
             rows.append(dict(date=ymd, jcd=jcd, rno=rno, boat=int(g[0]), toban=int(g[1]), name=nk(g[2]).replace(" ", ""), age=int(g[3]),
-                             title=title, branch=nk(g[4]), bweight=int(g[5]), cls=g[6], nat_win=float(g[7]), nat_2r=float(g[8]), loc_win=float(g[9]),
+                             title=(title or "").lstrip("@"), branch=nk(g[4]), bweight=int(g[5]), cls=g[6], nat_win=float(g[7]), nat_2r=float(g[8]), loc_win=float(g[9]),
                              loc_2r=float(g[10]), motor=int(g[11]), motor_2r=float(g[12]), boatno=int(g[13]), boat_2r=float(g[14]), **meta))
     return rows
 
