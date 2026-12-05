@@ -135,6 +135,11 @@ def main():
                           third=("まわり足" if pick.get(int(jcd)) == "turn" else "直線"), at=at.get(f"{jcd}_{rno}"),
                           boats=boats, tri_pre=[[k, round(v, 4)] for k, v in harville(pw)], tri_post=[[k, round(v, 4)] for k, v in harville(qw)] if len(qw) == 6 else []))
     os.makedirs(out, exist_ok=True)
+    try:   # 中身が変わっていなければ書き換えない(サイトの更新を無駄に起こさない)
+        if json.load(open(f"{out}/data.json"))["races"] == json.loads(json.dumps(races, ensure_ascii=False)):
+            print(out, "変化なし"); return
+    except (OSError, ValueError, KeyError):
+        pass
     data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), races=races)
     json.dump(data, open(f"{out}/data.json", "w"), ensure_ascii=False)
     tpl = open(os.path.join(os.path.dirname(__file__), "page.html"), encoding="utf-8").read()
