@@ -301,6 +301,13 @@ def main():
         pm = M("post")
         for tg in ["win", "top2", "top3"]: d2[f"_b_{tg}"] = pm[tg].predict(d2[PRE + POST_T], raw_score=True)
         f2 = json.load(open("models/post2_feats.json"))
+        if "sum_sens" in f2:   # 選手ごとの「sumの効きやすさ」(前日までのデータ)
+            try:
+                rs = pd.read_csv("snap/racer_sum.csv")[["toban", "sum_sens"]]
+                d2 = d2.drop(columns=[c for c in ["sum_sens"] if c in d2]).merge(rs, on="toban", how="left")
+            except OSError:
+                d2["sum_sens"] = np.nan
+            d2["sum_sens_x"] = np.log(d2["sum_sens"].fillna(1.0)) * (-d2["sum_dev"])
         for c in f2:
             if c not in d2: d2[c] = np.nan
         d2 = predict(d2, "post", M("post2"), f2, base=True)
