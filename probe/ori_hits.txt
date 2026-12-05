@@ -1,1 +1,0 @@
-return K(this,null,function*(){var c,w;O&&O.abort(),O=new AbortController;const a=O.signal,[l,e]=yield Promise.all([Z("/txt/"+y.value+"/bc_oriten_"+C.value+"_"+y.value+"_"+D.value+".txt",{signal:a},""),Z("/hp_txt/"+y.value+"/bc_j_tkz_"+C.value+"_"+y.value+"_"+D.value+".txt",{signal:a
