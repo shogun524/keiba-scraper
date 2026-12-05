@@ -6,18 +6,17 @@ sys.path.insert(0, os.path.dirname(__file__))
 from features import PRE, KEY
 
 def race_feats(df, pcol):
-    g = df.groupby(KEY)
-    out = pd.DataFrame({
-        "p1": g.apply(lambda x: x.loc[x.boat == 1, pcol].sum(), include_groups=False),
-        "pmax": g[pcol].max(), "ent": g[pcol].apply(lambda p: -(p * np.log(p.clip(1e-6))).sum()),
-        "p2nd": g[pcol].apply(lambda p: p.nlargest(2).iloc[-1]),
-    })
-    out["top3sum"] = g[pcol].apply(lambda p: p.nlargest(3).sum())
-    first = g.first()
-    for c in ["jcd", "rc_final", "rc_sel", "dist"]:
-        out[c] = first[c]
-    out["cls_mean"] = g["cls_n"].mean(); out["a1n"] = g["cls_n"].apply(lambda x: (x == 4).sum())
-    return out.reset_index()
+    d = df[KEY + ["boat", pcol, "rc_final", "rc_sel", "dist", "cls_n"]].copy()
+    d["_p"] = d[pcol].clip(1e-6, 1)
+    d["_ent"] = -d["_p"] * np.log(d["_p"])
+    d["_p1"] = np.where(d["boat"] == 1, d["_p"], 0.0)
+    d["_rk"] = d.groupby(KEY)["_p"].rank(ascending=False, method="first")
+    d["_p2"] = np.where(d["_rk"] == 2, d["_p"], 0.0); d["_t3"] = np.where(d["_rk"] <= 3, d["_p"], 0.0)
+    d["_a1"] = (d["cls_n"] == 4).astype(int)
+    out = d.groupby(KEY).agg(p1=("_p1", "sum"), pmax=("_p", "max"), ent=("_ent", "sum"), p2nd=("_p2", "sum"), top3sum=("_t3", "sum"),
+                             rc_final=("rc_final", "first"), rc_sel=("rc_sel", "first"), dist=("dist", "first"),
+                             cls_mean=("cls_n", "mean"), a1n=("_a1", "sum")).reset_index()
+    return out
 
 RF = ["p1", "pmax", "ent", "p2nd", "top3sum", "jcd", "rc_final", "rc_sel", "cls_mean", "a1n"]
 
@@ -35,8 +34,12 @@ def main():
     P = dict(learning_rate=0.05, num_leaves=31, min_data_in_leaf=200, verbose=-1, num_threads=2)
     mc = lgb.train(dict(P, objective="binary"), lgb.Dataset(tr[RF], tr.man, categorical_feature=["jcd"]), 400)
     mq = lgb.train(dict(P, objective="quantile", alpha=0.5), lgb.Dataset(tr[RF], tr.ly, categorical_feature=["jcd"]), 400)
+    # 高いところで出しすぎるので、2025年で較正(予測→実際の対応表)して2026年で確かめる
+    from sklearn.isotonic import IsotonicRegression
+    c25 = R[R.yr == "2025"]; iso = IsotonicRegression(out_of_bounds="clip", y_min=0.02, y_max=0.6).fit(mc.predict(c25[RF]), c25.man)
+    xs = np.linspace(0, 0.7, 71); json.dump({"x": xs.round(3).tolist(), "y": iso.predict(xs).round(4).tolist()}, open("models/manshu_cal.json", "w"))
     for y in ["2025", "2026"]:
-        te = R[R.yr == y].copy(); te["pm"] = mc.predict(te[RF]); te["q50"] = np.exp(mq.predict(te[RF]))
+        te = R[R.yr == y].copy(); te["pm"] = np.interp(mc.predict(te[RF]), xs, iso.predict(xs)); te["q50"] = np.exp(mq.predict(te[RF]))
         b = pd.cut(te.pm, [0, .05, .1, .15, .2, .3, .4, 1])
         cal = te.groupby(b, observed=True).agg(n=("man", "size"), pred=("pm", "mean"), act=("man", "mean"), q50=("q50", "median"), real_med=("yen", "median"))
         print(y, "レース", len(te), "万舟の実際", round(te.man.mean(), 3), " 中央値の当たり(実際が予測以下の割合)", round((te.yen <= te.q50).mean(), 3)); print(cal.round(3).to_string())
