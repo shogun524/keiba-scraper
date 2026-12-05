@@ -23,21 +23,21 @@ def get(url):
             time.sleep(2)
     return ""
 
-def day(d, out):
+def day(d, out, venues=range(1, 25)):
     ymd = d.strftime("%Y%m%d"); n = 0
-    for j in range(1, 25):
+    for j in venues:
         jcd = f"{j:02d}"
         path = os.path.join(out, d.strftime("%Y"), f"{ymd}_{jcd}.txt")
         if os.path.exists(path):
             continue
-        first = get(f"{H}/hp_txt/{jcd}/bc_j_tkz_{ymd}_{jcd}_01.txt"); time.sleep(0.15)
+        first = get(f"{H}/hp_txt/{jcd}/bc_j_tkz_{ymd}_{jcd}_01.txt"); time.sleep(0.05)
         if not first:
             continue   # この日この場は開催なし
         parts = []
         for r in range(1, 13):
             tkz = first if r == 1 else get(f"{H}/hp_txt/{jcd}/bc_j_tkz_{ymd}_{jcd}_{r:02d}.txt")
             ori = get(f"{H}/txt/{jcd}/bc_oriten_{ymd}_{jcd}_{r:02d}.txt")
-            time.sleep(0.15)
+            time.sleep(0.05)
             if not tkz and not ori:
                 continue
             parts.append(f"### R{r} tkz\n{tkz}\n### R{r} oriten\n{ori}\n")
@@ -49,9 +49,11 @@ def day(d, out):
 def main():
     a = dt.date.fromisoformat(sys.argv[1]); b = dt.date.fromisoformat(sys.argv[2])
     out = sys.argv[3] if len(sys.argv) > 3 else "raw/bc"
+    g = int(sys.argv[4]) if len(sys.argv) > 4 else 0   # 0=全場 / 1,2,3 = 1-8場,9-16場,17-24場
+    ven = range(1, 25) if g == 0 else range(g*8-7, g*8+1)
     d = a; tot = 0
     while d <= b:
-        k = day(d, out); tot += k
+        k = day(d, out, ven); tot += k
         print(d, k, flush=True)
         d += dt.timedelta(days=1)
     print("done", tot)

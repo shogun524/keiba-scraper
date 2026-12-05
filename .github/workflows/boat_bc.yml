@@ -20,9 +20,10 @@ jobs:
     timeout-minutes: 340
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 9
       matrix:
         m: ${{ fromJson(needs.months.outputs.m) }}
+        g: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,9 +32,9 @@ jobs:
         run: |
           A="${{ matrix.m }}-01"
           B=$(python3 -c "import datetime as d,calendar as c;y,m=map(int,'${{ matrix.m }}'.split('-'));e=d.date(y,m,c.monthrange(y,m)[1]);print(min(e,d.date.today()-d.timedelta(days=1)))")
-          python scripts/fetch_boatcast.py "$A" "$B" raw/bc | tail -3
+          python scripts/fetch_boatcast.py "$A" "$B" raw/bc ${{ matrix.g }} | tail -3
       - name: 保存
         run: |
           git config user.name "github-actions[bot]"; git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add raw/bc; git commit -qm "BOATCAST ${{ matrix.m }}" || exit 0
+          git add raw/bc; git commit -qm "BOATCAST ${{ matrix.m }} g${{ matrix.g }}" || exit 0
           for i in 1 2 3 4 5 6 7 8; do git pull --rebase -q origin boat && git push -q origin HEAD:boat && break; sleep $((RANDOM % 20 + 5)); done
