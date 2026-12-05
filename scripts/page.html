@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ボートレースAI 展示前・展示後</title>
+<style>
+  :root { --ink:#13233A; --sub:#5C6B7E; --line:#E3E8EF; --bg:#F4F7FA; --acc:#0B5CAD; --good:#0E7A4B; --bad:#B4372F; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--ink); color:#fff; padding:12px 14px 10px; position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:1.05rem; letter-spacing:.04em; }
+  header p { margin:3px 0 0; font-size:.75rem; color:#B9C6D6; }
+  .tabs { display:flex; gap:6px; overflow-x:auto; padding:8px 10px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:52px; z-index:4; }
+  .tabs button { flex:0 0 auto; border:1px solid var(--line); background:#fff; border-radius:18px; padding:6px 12px; font-size:.85rem; color:var(--ink); }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .rtabs { top:96px; padding:6px 10px; }
+  .rtabs button { border-radius:6px; padding:5px 9px; min-width:42px; font-size:.8rem; }
+  .rtabs button.ex::after { content:"●"; color:#2BA36B; font-size:.55rem; margin-left:2px; vertical-align:top; }
+  main { max-width:760px; margin:0 auto; padding:10px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .rh { display:flex; align-items:baseline; gap:10px; padding:12px 14px 6px; }
+  .rh .no { font-size:1.6rem; font-weight:800; }
+  .rh .no small { font-size:.8rem; }
+  .rh .t { font-size:.85rem; color:var(--sub); }
+  .rh .dl { margin-left:auto; font-weight:700; font-size:.9rem; }
+  .mode { display:grid; grid-template-columns:1fr 1fr; gap:0; margin:6px 14px 10px; border:1px solid var(--ink); border-radius:8px; overflow:hidden; }
+  .mode button { border:0; background:#fff; padding:9px 4px; font-weight:700; font-size:.9rem; color:var(--ink); }
+  .mode button.on { background:var(--ink); color:#fff; }
+  .mode button:disabled { color:#AAB4C0; }
+  .mode button small { display:block; font-weight:400; font-size:.68rem; opacity:.8; }
+  table { width:100%; border-collapse:collapse; table-layout:fixed; }
+  th { font-size:.7rem; color:var(--sub); font-weight:600; padding:6px 4px; border-bottom:1px solid var(--line); text-align:center; }
+  td { padding:8px 4px; border-bottom:1px solid var(--line); font-size:.85rem; text-align:center; vertical-align:middle; }
+  td.nm { text-align:left; }
+  td.nm b { font-size:.95rem; }
+  td.nm small { display:block; color:var(--sub); font-size:.7rem; margin-top:2px; }
+  .wk { display:inline-flex; width:28px; height:28px; align-items:center; justify-content:center; border-radius:5px; font-weight:800; font-size:1rem; border:1px solid #999; }
+  .w1 { background:#fff; color:#111; } .w2 { background:#111; color:#fff; } .w3 { background:#D2302C; color:#fff; border-color:#D2302C; }
+  .w4 { background:#1C5BC4; color:#fff; border-color:#1C5BC4; } .w5 { background:#F2D21B; color:#111; border-color:#E0C000; } .w6 { background:#1E9A4A; color:#fff; border-color:#1E9A4A; }
+  .pw b { font-size:1.15rem; } .pw small { display:block; color:var(--sub); font-size:.68rem; }
+  .mk { font-size:1.05rem; font-weight:800; }
+  tr.top td { background:#F2F8FF; }
+  .sv { font-weight:800; font-size:.95rem; }
+  .sv.g { color:var(--good); } .sv.b { color:var(--bad); }
+  .tm small { display:block; color:var(--sub); font-size:.66rem; }
+  .tri { padding:10px 14px 14px; }
+  .tri h3 { font-size:.85rem; margin:4px 0 8px; }
+  .tri .g { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:6px; }
+  .tri .k { border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-weight:700; font-size:.9rem; }
+  .tri .k small { display:block; font-weight:400; color:var(--sub); font-size:.7rem; }
+  .note { font-size:.72rem; color:var(--sub); line-height:1.6; padding:10px 4px 30px; }
+  .wait { margin:0 14px 10px; padding:8px 10px; background:#FFF8E6; border:1px solid #EBCB7B; border-radius:8px; font-size:.8rem; }
+  .delta { font-size:.66rem; display:block; }
+  .delta.u { color:var(--good); } .delta.d { color:var(--bad); }
+</style>
+</head>
+<body>
+<header><h1>ボートレースAI <span style="font-weight:400;font-size:.8rem">展示前・展示後</span></h1><p id="meta"></p></header>
+<div class="tabs" id="vt"></div>
+<div class="tabs rtabs" id="rt"></div>
+<main><div id="race"></div>
+<p class="note">
+<b>展示前AI</b>: 出走表(級別・勝率・モーター/ボート)と、選手のその枠・その場での過去の成績から。<br>
+<b>展示後AI</b>: 展示前AIに、展示タイム・スタート展示(進入・ST)・体重・チルト・オリジナル展示(一周・まわり足・直線)とsum理論を足したもの。展示が終わると出ます(●のレース)。<br>
+<b>sum理論</b>: 一周 + 展示 + (直線 か まわり足。場ごとに効くほう) の合計を、6艇の平均から引いた値。<b>プラスほど速い</b>(+0.6秒以上で、2〜6号艇でも1着率が2割前後)。<br>
+1着率・2連対率・3連対率はレース内で合計が100%・200%・300%になるようにしています。3連単の確率は1着率からの計算(目安)。
+</p></main>
+<script>
+var D = /*DATA*/null;
+var st = { v: null, r: null, mode: {} };
+function pct(x, d){ return x == null ? '-' : (x * 100).toFixed(d == null ? 1 : d) + '%'; }
+function n2(x, k){ return x == null ? '-' : x.toFixed(k == null ? 2 : k); }
+function venues(){ var s = []; D.races.forEach(function(r){ if (s.indexOf(r.v) < 0) s.push(r.v); }); return s; }
+function nowHM(){ var d = new Date(Date.now() + (9*60 + new Date().getTimezoneOffset())*60000); return ('0'+d.getHours()).slice(-2) + ':' + ('0'+d.getMinutes()).slice(-2); }
+function init(){
+  document.getElementById('meta').textContent = D.date + ' ・ 更新 ' + D.updated + ' ・ ' + D.races.length + 'レース';
+  var vs = venues(); var h = location.hash.slice(1).split('-');
+  st.v = vs.indexOf(decodeURIComponent(h[0])) >= 0 ? decodeURIComponent(h[0]) : vs[0];
+  // 次に締め切るレースを最初に開く
+  var t = nowHM(), rs = D.races.filter(function(r){ return r.v == st.v; });
+  var nx = rs.filter(function(r){ return (r.dl || '99') >= t; })[0] || rs[rs.length-1];
+  st.r = h[1] ? +h[1] : nx.r;
+  draw();
+}
+function draw(){
+  var vs = venues();
+  document.getElementById('vt').innerHTML = vs.map(function(v){ return '<button class="' + (v == st.v ? 'on' : '') + '" data-v="' + v + '">' + v + '</button>'; }).join('');
+  var rs = D.races.filter(function(r){ return r.v == st.v; });
+  document.getElementById('rt').innerHTML = rs.map(function(r){ return '<button class="' + (r.r == st.r ? 'on ' : '') + (r.tri_post.length ? 'ex' : '') + '" data-r="' + r.r + '">' + r.r + 'R<br><small>' + (r.dl || '') + '</small></button>'; }).join('');
+  var R = rs.filter(function(r){ return r.r == st.r; })[0] || rs[0];
+  document.getElementById('race').innerHTML = card(R);
+  document.querySelectorAll('#vt button').forEach(function(b){ b.onclick = function(){ st.v = b.dataset.v; var rr = D.races.filter(function(r){ return r.v == st.v; }); var t = nowHM(); st.r = (rr.filter(function(r){ return (r.dl||'99') >= t; })[0] || rr[rr.length-1]).r; location.hash = st.v + '-' + st.r; draw(); }; });
+  document.querySelectorAll('#rt button').forEach(function(b){ b.onclick = function(){ st.r = +b.dataset.r; location.hash = st.v + '-' + st.r; draw(); }; });
+  document.querySelectorAll('.mode button').forEach(function(b){ b.onclick = function(){ st.mode[R.v + R.r] = b.dataset.m; draw(); }; });
+}
+function card(R){
+  var has = R.tri_post.length > 0, m = st.mode[R.v + R.r] || (has ? 'post' : 'pre');
+  if (m == 'post' && !has) m = 'pre';
+  var key = m == 'post' ? ['qw','q2','q3'] : ['pw','p2','p3'];
+  var B = R.boats.slice(), ord = B.slice().sort(function(a,b){ return (b[key[0]]||0) - (a[key[0]]||0); });
+  var MK = ['◎','○','▲','△']; var mk = {}; ord.forEach(function(x, i){ mk[x.b] = MK[i] || ''; });
+  var h = '<div class="card"><div class="rh"><span class="no">' + R.r + '<small>R</small></span><span class="t">' + (R.cl || '') + '<br>' + (R.ti || '') + '</span><span class="dl">締切 ' + (R.dl || '-') + '</span></div>';
+  h += '<div class="mode"><button data-m="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI<small>出走表と成績から</small></button>'
+     + '<button data-m="post" class="' + (m == 'post' ? 'on' : '') + '"' + (has ? '' : ' disabled') + '>展示後AI<small>' + (has ? '展示・オリ展・sum理論入り' + (R.at ? '(' + R.at + '取得)' : '') : '展示が終わると出ます') + '</small></button></div>';
+  if (m == 'post') {
+    h += '<table><colgroup><col style="width:34px"><col style="width:22px"><col><col style="width:62px"><col style="width:52px"><col style="width:52px"><col style="width:56px"></colgroup>'
+       + '<thead><tr><th>枠</th><th>印</th><th>選手</th><th>1着率</th><th>展示<br>一周</th><th>' + R.third + '<br>ST展</th><th>sum</th></tr></thead><tbody>';
+    B.forEach(function(x){
+      var dv = x.qw != null && x.pw != null ? x.qw - x.pw : null;
+      var lap = x.lap != null ? n2(x.lap) : (x.hf != null ? '半' + n2(x.hf) : '-');
+      var th = R.third == 'まわり足' ? x.tn : x.sr;
+      h += '<tr class="' + (mk[x.b] == '◎' ? 'top' : '') + '"><td><span class="wk w' + x.b + '">' + x.b + '</span></td><td class="mk">' + mk[x.b] + '</td>'
+         + '<td class="nm"><b>' + x.nm + '</b><small>' + x.cls + ' ' + x.br + ' ・ 2連' + pct(x.q2, 0) + ' 3連' + pct(x.q3, 0) + '</small></td>'
+         + '<td class="pw"><b>' + pct(x.qw) + '</b>' + (dv != null ? '<span class="delta ' + (dv >= 0 ? 'u' : 'd') + '">展示前' + (dv >= 0 ? '+' : '') + (dv*100).toFixed(1) + '</span>' : '') + '</td>'
+         + '<td class="tm">' + n2(x.tj) + '<small>' + lap + '</small></td>'
+         + '<td class="tm">' + n2(th) + '<small>' + (x.ec != null ? x.ec + 'コ ' : '') + (x.es != null ? n2(x.es) : '') + '</small></td>'
+         + '<td><span class="sv ' + (x.sv == null ? '' : x.sv >= 0.1 ? 'g' : x.sv <= -0.1 ? 'b' : '') + '">' + (x.sv == null ? '-' : (x.sv > 0 ? '+' : '') + x.sv.toFixed(2)) + '</span></td></tr>';
+    });
+  } else {
+    h += '<table><colgroup><col style="width:34px"><col style="width:22px"><col><col style="width:62px"><col style="width:58px"><col style="width:54px"></colgroup>'
+       + '<thead><tr><th>枠</th><th>印</th><th>選手</th><th>1着率</th><th>全国<br>当地</th><th>モーター<br>この枠</th></tr></thead><tbody>';
+    B.forEach(function(x){
+      h += '<tr class="' + (mk[x.b] == '◎' ? 'top' : '') + '"><td><span class="wk w' + x.b + '">' + x.b + '</span></td><td class="mk">' + mk[x.b] + '</td>'
+         + '<td class="nm"><b>' + x.nm + '</b><small>' + x.cls + ' ' + x.br + ' ' + x.age + '歳 ・ 2連' + pct(x.p2, 0) + ' 3連' + pct(x.p3, 0) + '</small></td>'
+         + '<td class="pw"><b>' + pct(x.pw) + '</b></td><td class="tm">' + n2(x.nw) + '<small>' + n2(x.lw) + '</small></td>'
+         + '<td class="tm">' + n2(x.mo, 1) + '%<small>' + (x.rbw != null ? '1着' + pct(x.rbw, 0) : '-') + '</small></td></tr>';
+    });
+  }
+  h += '</tbody></table>';
+  if (!has && m == 'pre') h += '';
+  var T = m == 'post' ? R.tri_post : R.tri_pre;
+  h += '<div class="tri"><h3>3連単 確率の高い順(' + (m == 'post' ? '展示後' : '展示前') + ')</h3><div class="g">' + T.slice(0, 8).map(function(t){ return '<div class="k">' + t[0] + '<small>' + pct(t[1]) + '</small></div>'; }).join('') + '</div></div>';
+  return h + '</div>';
+}
+init();
+setTimeout(function(){ location.reload(); }, 180000);   // 3分ごとに最新へ
+</script>
+</body>
+</html>

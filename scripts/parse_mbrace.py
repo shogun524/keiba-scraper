@@ -14,19 +14,24 @@ def parse_b(txt, ymd):
     rows = []; jcd = None; rno = None; meta = {}
     for l in txt.split("\n"):
         m = re.match(r"^(\d\d)BBGN", l)
-        if m: jcd = int(m.group(1)); continue
+        if m: jcd = int(m.group(1)); title = None; continue
+        if jcd is not None and title is None and l.startswith("ボートレース"):
+            mt = re.search(r"\d+月\s*\d+日\s+(.*?)\s+第\s*(\d+)日", nk(l))
+            title = f"{mt.group(1).strip()} {mt.group(2)}日目" if mt else ""; continue
         if re.match(r"^\d\dBEND", l): jcd = None; continue
         if jcd is None: continue
         h = re.match(r"^[ 　]*([０-９]+)Ｒ\s+(\S+).*?Ｈ([０-９]+)ｍ", l)
         if h:
             rno = int(h.group(1).translate(Z)); meta = dict(race_class=nk(h.group(2)), dist=int(h.group(3).translate(Z)))
+            dl = re.search(r"締切予定([０-９]+)：([０-９]+)", l)
+            if dl: meta["deadline"] = f"{int(dl.group(1).translate(Z)):02d}:{dl.group(2).translate(Z)}"
             if "進入固定" in l: meta["fixed"] = 1
             continue
         m = RB.match(l)
         if m and rno:
             g = m.groups()
             rows.append(dict(date=ymd, jcd=jcd, rno=rno, boat=int(g[0]), toban=int(g[1]), name=nk(g[2]).replace(" ", ""), age=int(g[3]),
-                             branch=nk(g[4]), bweight=int(g[5]), cls=g[6], nat_win=float(g[7]), nat_2r=float(g[8]), loc_win=float(g[9]),
+                             title=title, branch=nk(g[4]), bweight=int(g[5]), cls=g[6], nat_win=float(g[7]), nat_2r=float(g[8]), loc_win=float(g[9]),
                              loc_2r=float(g[10]), motor=int(g[11]), motor_2r=float(g[12]), boatno=int(g[13]), boat_2r=float(g[14]), **meta))
     return rows
 

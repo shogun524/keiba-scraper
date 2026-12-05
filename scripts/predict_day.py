@@ -1,0 +1,145 @@
+"""その日のボートレースを予測してページを作る。
+  展示前AI: 番組表(mbrace B) + 前日までの成績(snap/)
+  展示後AI: さらに BOATCAST の直前情報(展示タイム・スタ展・体重・チルト)とオリ展・sum理論
+使い方: python scripts/predict_day.py 2026-12-06 site/boat   (BOATCASTの取得は --fetch のときだけ)
+"""
+import os, sys, json, re, time, datetime as dt, urllib.request
+import numpy as np, pandas as pd, lightgbm as lgb
+sys.path.insert(0, os.path.dirname(__file__))
+from features import PRE, POST_T, KEY, in_race, post_features, sum_theory
+from parse_mbrace import parse_b, read
+from parse_bc import parse_tkz, parse_ori
+from fetch_boatcast import get, H
+
+NAME = {1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜名湖",7:"蒲郡",8:"常滑",9:"津",10:"三国",11:"びわこ",12:"住之江",
+        13:"尼崎",14:"鳴門",15:"丸亀",16:"児島",17:"宮島",18:"徳山",19:"下関",20:"若松",21:"芦屋",22:"福岡",23:"唐津",24:"大村"}
+JST = dt.timezone(dt.timedelta(hours=9))
+
+def program(day):
+    p = f"raw/B/{day:%Y}/b{day:%y%m%d}.lzh"
+    if not os.path.exists(p):
+        url = f"https://www1.mbrace.or.jp/od2/B/{day:%Y%m}/b{day:%y%m%d}.lzh"
+        b = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read()
+        if len(b) < 100 or b[:2] == b"<!": raise SystemExit(f"番組表がまだ出ていません: {url}")
+        os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
+    return pd.DataFrame(parse_b(read(p), f"{day:%Y%m%d}"))
+
+def attach_snap(df):
+    for name, keys in [("r", ["toban"]), ("rb", ["toban", "boat"]), ("rj", ["toban", "jcd"]), ("jb", ["jcd", "boat"])]:
+        df = df.merge(pd.read_csv(f"snap/{name}.csv"), on=keys, how="left")
+    df["cls_n"] = df["cls"].map({"A1": 4, "A2": 3, "B1": 2, "B2": 1})
+    rc = df["race_class"].fillna("")
+    df["rc_final"] = rc.str.contains("優勝").astype(int); df["rc_sel"] = rc.str.contains("選抜|特選|準優|選出|ドリーム|特賞").astype(int)
+    for c in ["nat_win", "nat_2r", "loc_win", "motor_2r", "boat_2r", "cls_n", "r_win", "r_top3", "r_st_v", "rb_win"]:
+        df = in_race(df, c, asc=(c == "r_st_v"))
+    return df
+
+def bc_live(df, day, fetch):
+    """BOATCASTの直前情報とオリ展。取れたレースだけ埋まる。live/ に保存して使い回す"""
+    os.makedirs("live", exist_ok=True)
+    path = f"live/bc_{day:%Y%m%d}.json"
+    cache = json.load(open(path)) if os.path.exists(path) else {}
+    now = dt.datetime.now(JST)
+    if fetch:
+        for (jcd, rno), g in df.groupby(["jcd", "rno"]):
+            k = f"{jcd}_{rno}"
+            if k in cache and cache[k].get("ori_done"): continue
+            dl = g["deadline"].iloc[0]
+            if isinstance(dl, str):   # 締切の40分前より前は展示がまだ
+                t = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
+                if now < t - dt.timedelta(minutes=40) or now > t + dt.timedelta(minutes=30) and k in cache: continue
+            ymd = f"{day:%Y%m%d}"; j = f"{jcd:02d}"
+            tkz = get(f"{H}/hp_txt/{j}/bc_j_tkz_{ymd}_{j}_{rno:02d}.txt")
+            ori = get(f"{H}/txt/{j}/bc_oriten_{ymd}_{j}_{rno:02d}.txt") if tkz else ""
+            T = parse_tkz(tkz) if tkz else {}; O = parse_ori(ori) if ori else {}
+            if T and any(v.get("tenji") for v in T.values()):
+                cache[k] = {"tkz": T, "ori": O, "ori_done": bool(O) or jcd in (3, 9), "at": now.strftime("%H:%M")}
+            time.sleep(0.1)
+        json.dump(cache, open(path, "w"), ensure_ascii=False)
+    rows = []
+    for k, v in cache.items():
+        jcd, rno = map(int, k.split("_"))
+        for b, t in v["tkz"].items():
+            rows.append(dict(jcd=jcd, rno=rno, boat=int(b), **t, **(v["ori"].get(b) or v["ori"].get(str(b)) or {})))
+    if rows:
+        df = df.merge(pd.DataFrame(rows), on=["jcd", "rno", "boat"], how="left")
+    return df, {k: v.get("at") for k, v in cache.items()}
+
+def predict(df, prefix, models, feats, base=None):
+    for tg in ["win", "top2", "top3"]:
+        m = models[tg]
+        if base is None:
+            df[f"{prefix}_{tg}"] = m.predict(df[feats])
+        else:
+            z = m.predict(df[feats], raw_score=True) + df[f"_b_{tg}"]
+            df[f"{prefix}_{tg}"] = 1 / (1 + np.exp(-z))
+    s = {"win": 1, "top2": 2, "top3": 3}
+    for tg, k in s.items():   # レース内で合計が 1/2/3 になるように
+        df[f"{prefix}_{tg}"] = df[f"{prefix}_{tg}"] / df.groupby(KEY)[f"{prefix}_{tg}"].transform("sum") * k
+    return df
+
+def harville(p, n=10):
+    """1着率から3連単の上位n点"""
+    out = []
+    b = list(p.keys())
+    for a in b:
+        for c in b:
+            if c == a: continue
+            for d in b:
+                if d in (a, c): continue
+                q = p[a] * p[c] / (1 - p[a]) * p[d] / (1 - p[a] - p[c])
+                out.append((f"{a}-{c}-{d}", q))
+    return sorted(out, key=lambda x: -x[1])[:n]
+
+def main():
+    day = dt.date.fromisoformat(sys.argv[1]); out = sys.argv[2] if len(sys.argv) > 2 else "site/boat"
+    fetch = "--fetch" in sys.argv
+    df = program(day)
+    df["jcd_i"] = df["jcd"]
+    df = attach_snap(df)
+    df["jcd"] = pd.Categorical(df["jcd_i"], categories=sorted(pd.read_csv("snap/jb.csv")["jcd"].unique()))
+    M = lambda n: {tg: lgb.Booster(model_file=f"models/{n}_{tg}.txt") for tg in ["win", "top2", "top3"]}
+    df = predict(df, "pre", M("pre"), PRE)
+    df["jcd"] = df["jcd_i"]
+    df, at = bc_live(df, day, fetch)
+    df = post_features(df)
+    pick = {int(k): v for k, v in json.load(open("models/sum_pick.json")).items()}
+    df = sum_theory(df, pick)
+    df["jcd"] = pd.Categorical(df["jcd_i"], categories=sorted(pd.read_csv("snap/jb.csv")["jcd"].unique()))
+    has = df.groupby(KEY)["tenji"].transform(lambda x: x.notna().sum() >= 5)
+    d2 = df[has].copy()
+    if len(d2):
+        pm = M("post")
+        for tg in ["win", "top2", "top3"]: d2[f"_b_{tg}"] = pm[tg].predict(d2[PRE + POST_T], raw_score=True)
+        f2 = json.load(open("models/post2_feats.json"))
+        for c in f2:
+            if c not in d2: d2[c] = np.nan
+        d2 = predict(d2, "post", M("post2"), f2, base=True)
+        df = df.merge(d2[KEY + ["boat", "post_win", "post_top2", "post_top3"]], on=KEY + ["boat"], how="left")
+    else:
+        for c in ["post_win", "post_top2", "post_top3"]: df[c] = np.nan
+    df["jcd"] = df["jcd_i"]
+    races = []
+    for (jcd, rno), g in df.sort_values(["jcd", "rno", "boat"]).groupby(["jcd", "rno"]):
+        r0 = g.iloc[0]
+        boats = []
+        for _, r in g.iterrows():
+            f = lambda c, k=3: (None if pd.isna(r.get(c)) else round(float(r[c]), k))
+            boats.append(dict(b=int(r["boat"]), nm=r["name"], cls=r["cls"], age=int(r["age"]), br=r["branch"], nw=f("nat_win", 2), lw=f("loc_win", 2),
+                              mo=f("motor_2r", 1), bo=f("boat_2r", 1), rbw=f("rb_win"), st=f("r_st_v", 2),
+                              pw=f("pre_win"), p2=f("pre_top2"), p3=f("pre_top3"), qw=f("post_win"), q2=f("post_top2"), q3=f("post_top3"),
+                              tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
+                              tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2))))
+        pw = {x["b"]: x["pw"] for x in boats}; qw = {x["b"]: x["qw"] for x in boats if x["qw"] is not None}
+        races.append(dict(j=int(jcd), v=NAME[int(jcd)], r=int(rno), dl=r0.get("deadline"), cl=r0.get("race_class"), ti=r0.get("title"),
+                          third=("まわり足" if pick.get(int(jcd)) == "turn" else "直線"), at=at.get(f"{jcd}_{rno}"),
+                          boats=boats, tri_pre=[[k, round(v, 4)] for k, v in harville(pw)], tri_post=[[k, round(v, 4)] for k, v in harville(qw)] if len(qw) == 6 else []))
+    os.makedirs(out, exist_ok=True)
+    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), races=races)
+    json.dump(data, open(f"{out}/data.json", "w"), ensure_ascii=False)
+    tpl = open(os.path.join(os.path.dirname(__file__), "page.html"), encoding="utf-8").read()
+    open(f"{out}/index.html", "w", encoding="utf-8").write(tpl.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False)))
+    print(out, len(races), "races; 展示後あり", sum(1 for r in races if r["tri_post"]))
+
+if __name__ == "__main__":
+    main()
