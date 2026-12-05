@@ -6,7 +6,8 @@ git config --global user.name "github-actions[bot]"; git config --global user.em
 git clone -q --depth 1 -b main "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site_repo
 while [ $(( $(date +%s) - START )) -lt 20400 ]; do
   H=$(TZ=Asia/Tokyo date +%H); HM=$(TZ=Asia/Tokyo date +%H%M)
-  if [ "$HM" -ge 2050 ]; then   # ナイターの最終(締切20:40ごろ)が終わったら翌日に切り替え D=$(TZ=Asia/Tokyo date -d tomorrow +%F); else D=$(TZ=Asia/Tokyo date +%F); fi
+  # ナイターの最終(締切20:40ごろ)が終わったら翌日に切り替え
+  if [ "$HM" -ge 2050 ]; then D=$(TZ=Asia/Tokyo date -d tomorrow +%F); else D=$(TZ=Asia/Tokyo date +%F); fi
   if [ "$H" -ge 1 ] && [ "$H" -lt 7 ]; then sleep 600; continue; fi   # 深夜は休み
   if python scripts/predict_day.py "$D" out_site --fetch > log.txt 2>&1; then
     tail -1 log.txt
