@@ -209,15 +209,15 @@ function inFly(R){ var post = R.tri_post.length > 0, B = R.boats, k = post ? ['q
   return 0; }
 function flyTag(R, big){ var f = inFly(R); if (!f) return '';
   return '<span class="fly' + (f == 2 ? ' f2' : '') + (big ? ' big' : '') + '">' + (f == 2 ? 'イン飛びやすい' : 'イン飛び注意') + '</span>'; }
-// 万舟率・中央値: 3連単オッズが出たら、AIの3連単確率×実際のオッズ と オッズそのもの(市場の確率) の平均で出し直す
-// (オッズ前は、AIの数字だけからの推定。オッズ前は万舟の見分けが難しく、10〜25%くらいの幅しか出ない)
+// 万舟率・中央値: 3連単オッズが出たら「AIの3連単確率 × 実際のオッズ」で出し直す
+// (万舟率 = 1万円以上つく目のAI確率の合計、中央値 = AI確率で重みをつけた配当の真ん中)。
+// オッズだけ(市場の確率)だと穴目が売れすぎていて万舟率が高く出すぎる(今日の例で平均28%、実際は16%前後)ので使わない。
+// オッズ前はAIの数字だけからの推定(オッズ前は万舟の見分けが難しく、10〜25%くらいの幅しか出ない)
 function manOf(R){ var o = R.od && R.od['3t']; if (!o || Object.keys(o).length < 100) return {man:R.man, q50:R.q50, src:'AI'};
-  var J = joint(R), inv = 0, keys = Object.keys(o);
-  keys.forEach(function(k){ inv += 1/o[k]; });
-  var mA = 0, mM = 0, L = [];
-  keys.forEach(function(k){ var pa = J[k] || 0, pm = (1/o[k])/inv, p = (pa + pm)/2; if (o[k] >= 100) { mA += pa; mM += pm; } L.push([o[k]*100, p]); });
-  L.sort(function(a,b){ return a[0]-b[0]; }); var c = 0, q = null; for (var i = 0; i < L.length; i++) { c += L[i][1]; if (c >= 0.5) { q = L[i][0]; break; } }
-  return {man:(mA + mM)/2, q50:q ? Math.round(q/10)*10 : R.q50, src:'オッズ込み'}; }
+  var J = joint(R), m = 0, L = [], tot = 0;
+  Object.keys(o).forEach(function(k){ var p = J[k] || 0; tot += p; if (o[k] >= 100) m += p; L.push([o[k]*100, p]); });
+  L.sort(function(a,b){ return a[0]-b[0]; }); var c = 0, q = null; for (var i = 0; i < L.length; i++) { c += L[i][1] / (tot || 1); if (c >= 0.5) { q = L[i][0]; break; } }
+  return {man:m / (tot || 1), q50:q ? Math.round(q/10)*10 : R.q50, src:'オッズ込み'}; }
 function fav(R){ var w = W(R); return R.boats.slice().sort(function(a,b){ return w[b.b]-w[a.b]; })[0]; }
 function card(R){ var g = grade(R), f = fav(R);
   return '<a class="sc" href="#j=' + R.j + '&r=' + R.r + '"><div class="h"><span class="gb ' + g[1] + '">' + g[0] + '</span><span class="v">' + R.v + '</span></div>'
@@ -361,7 +361,7 @@ function pAI(R){
   var fl = inFly(R);
   if (fl) h += '<div class="box" style="border-color:' + (fl == 2 ? '#C9362F' : '#F0B48F') + ';background:' + (fl == 2 ? '#FDECEB' : '#FFF7EC') + '"><h3>' + (fl == 2 ? '⚠ イン飛びやすい' : '△ イン飛び注意') + '</h3><p class="note" style="padding:0">' + (fl == 2 ? 'AIで1号艇が本命でない、または1着率35%未満。過去(2025〜26年)の同じ条件で1号艇の1着は約25%。' : 'AIで1号艇の1着率45%未満、2番手との差が小さい、または2着止まりになりやすい形。過去の同じ条件で1号艇の1着は約40%(全体は55%)。') + '</p></div>';
   var MM = manOf(R);
-  h += '<div class="box"><h3>このレース</h3><div class="kv"><span>万舟率(3連単1万円以上)<small style="display:block;color:#888">' + (MM.src == 'AI' ? 'オッズ前: AIの数字から' : 'オッズ込み: AIの確率と3連単オッズから') + '</small></span><b class="man' + (MM.man >= .25 ? ' hot' : '') + '">' + pct(MM.man, 0) + '</b></div><div class="kv"><span>3連単配当の中央値</span><b>' + yen(MM.q50) + '</b></div><div class="kv"><span>AI本命の1着率</span><b>' + pct(ord[0][k[0]]) + '</b></div></div>';
+  h += '<div class="box"><h3>このレース</h3><div class="kv"><span>万舟率(3連単1万円以上)<small style="display:block;color:#888">' + (MM.src == 'AI' ? 'オッズ前: AIの数字から' : 'オッズ込み: AIの3連単確率×実際のオッズから') + '</small></span><b class="man' + (MM.man >= .25 ? ' hot' : '') + '">' + pct(MM.man, 0) + '</b></div><div class="kv"><span>3連単配当の中央値</span><b>' + yen(MM.q50) + '</b></div><div class="kv"><span>AI本命の1着率</span><b>' + pct(ord[0][k[0]]) + '</b></div></div>';
   h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。2-3着は2着か3着に来る確率(3連対率−1着率)。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
   return h; }
 function rk(vals, b){ var v = vals[b]; if (v == null) return ''; var s = Object.keys(vals).map(function(k){ return vals[k]; }).filter(function(x){ return x != null; }).sort(function(a,b){ return a-b; });
