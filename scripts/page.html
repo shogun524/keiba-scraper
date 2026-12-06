@@ -330,9 +330,9 @@ function pStk(R){
   h += '</tbody></table>';
   var one = B.filter(function(o){ return o.c == 1; }), oth = B.filter(function(o){ return o.c != 1; });
   h += '<h2 class="sec">決まり手率(今回のコースだけ)</h2><table class="t"><colgroup><col style="width:30px"><col><col style="width:50px"><col style="width:50px"><col style="width:56px"><col style="width:60px"></colgroup><thead><tr><th>枠</th><th>1コース</th><th>逃げ</th><th>差され</th><th>まくられ</th><th>まくられ差し</th></tr></thead><tbody>';
-  one.forEach(function(o){ var k = o.kc || {}; h += '<tr><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td class="rc"><b>' + o.x.nm + '</b><small>1コース' + (k.n || 0) + '走</small></td><td><b>' + pct(k['逃げ'], 0) + '</b></td><td>' + pct(k['差され'], 0) + '</td><td>' + pct(k['まくられ'], 0) + '</td><td>' + pct(k['まくられ差し'], 0) + '</td></tr>'; });
+  one.forEach(function(o){ var k = o.kc || {}; h += '<tr><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td class="rc"><b>' + o.x.nm + '</b><small>1コース' + (k.n || 0) + '走</small></td><td' + hm(k['逃げ'], .7, 'g') + '><b>' + pct(k['逃げ'], 0) + '</b></td><td' + hm(k['差され'], .3) + '>' + pct(k['差され'], 0) + '</td><td' + hm(k['まくられ'], .3) + '>' + pct(k['まくられ'], 0) + '</td><td' + hm(k['まくられ差し'], .3) + '>' + pct(k['まくられ差し'], 0) + '</td></tr>'; });
   h += '</tbody></table><table class="t" style="margin-top:10px"><colgroup><col style="width:30px"><col><col style="width:46px"><col style="width:46px"><col style="width:46px"><col style="width:56px"></colgroup><thead><tr><th>枠</th><th>2〜6コース</th><th>逃し</th><th>差し</th><th>まくり</th><th>まくり差し</th></tr></thead><tbody>';
-  oth.forEach(function(o){ var k = o.kc || {}; h += '<tr><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td class="rc"><b>' + o.x.nm + '</b><small>' + o.c + 'コース' + (k.n || 0) + '走</small></td><td>' + (o.c == 2 ? pct(k['逃し'], 0) : '-') + '</td><td>' + pct(k['差し'], 0) + '</td><td>' + pct(k['まくり'], 0) + '</td><td>' + pct(k['まくり差し'], 0) + '</td></tr>'; });
+  oth.forEach(function(o){ var k = o.kc || {}; h += '<tr><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td class="rc"><b>' + o.x.nm + '</b><small>' + o.c + 'コース' + (k.n || 0) + '走</small></td><td' + (o.c == 2 ? hm(k['逃し'], .4, 'b') : '') + '>' + (o.c == 2 ? pct(k['逃し'], 0) : '-') + '</td><td' + hm(k['差し'], .25, 'g') + '>' + pct(k['差し'], 0) + '</td><td' + hm(k['まくり'], .25, 'g') + '>' + pct(k['まくり'], 0) + '</td><td' + hm(k['まくり差し'], .25, 'g') + '>' + pct(k['まくり差し'], 0) + '</td></tr>'; });
   h += '</tbody></table>';
   // 枠番別の直近10走(全国): 選手を選ぶと、今回と同じ枠番で走った最後の10走
   var sel = S.wkSel || 1, xs = R.boats.filter(function(x){ return x.b == sel; })[0] || R.boats[0], rr = (RC[xs.tb] || {}).wk || {}, L = rr[String(xs.b)] || [];
@@ -375,18 +375,27 @@ function pAI(R){
   if (fl) h += '<div class="box" style="border-color:' + (fl == 2 ? '#C9362F' : '#F0B48F') + ';background:' + (fl == 2 ? '#FDECEB' : '#FFF7EC') + '"><h3>' + (fl == 2 ? '⚠ イン飛びやすい' : '△ イン飛び注意') + '</h3><p class="note" style="padding:0">' + (fl == 2 ? 'AIで1号艇が本命でない、または1着率35%未満。過去(2025〜26年)の同じ条件で1号艇の1着は約25%。' : 'AIで1号艇の1着率45%未満、2番手との差が小さい、または2着止まりになりやすい形。過去の同じ条件で1号艇の1着は約40%(全体は55%)。') + '</p></div>';
   var MM = manOf(R);
   h += '<div class="box"><h3>このレース</h3><div class="kv"><span>万舟率(3連単1万円以上)<small style="display:block;color:#888">' + (MM.src == 'AI' ? 'オッズ前: AIの数字から' : 'オッズ込み: AIの3連単確率×実際のオッズから') + '</small></span><b class="man' + (MM.man >= .25 ? ' hot' : '') + '">' + pct(MM.man, 0) + '</b></div><div class="kv"><span>3連単配当の中央値</span><b>' + yen(MM.q50) + '</b></div><div class="kv"><span>AI本命の1着率</span><b>' + pct(ord[0][k[0]]) + '</b></div></div>';
-  // 先頭艇別連対率: 選んだ艇が1着のとき、ほかの艇が2着・3着に来る率(AIの3連単確率から)
+  // 先頭艇別連対率: 選んだ艇が1着のとき、ほかの艇が2着・3着に来る率。AI(このレースの3連単確率)と、過去1年の実際(この場・レースのランク別)
   var J = joint(R), ld = S.lead || ord[0].b, pl = 0; Object.keys(J).forEach(function(k){ if (+k.split('-')[0] == ld) pl += J[k]; });
-  h += '<h2 class="sec">先頭艇別連対率</h2><p class="note" style="padding-top:0">先頭(1着)の艇を選ぶと、そのときほかの艇が2着・3着に来る率。</p>';
-  h += '<table class="t"><colgroup><col style="width:30px"><col style="width:44px"><col><col style="width:60px"><col style="width:56px"><col style="width:56px"></colgroup><thead><tr><th>枠</th><th>先頭</th><th>レーサー</th><th>着取率</th><th>2着率</th><th>3着率</th></tr></thead><tbody>';
+  var lc = S.lcat || ((R.ti || '').match(/レディース|ヴィーナス|ビーナス|女子/) ? 'lady' : (R.gr && R.gr != '一般') ? 'G' : 'ip');
+  var LD = (D.lead || {}), LV = ((LD[String(R.j)] || {})[lc] || {})[String(ld)], LZ = ((LD['0'] || {})[lc] || {})[String(ld)];
+  h += '<h2 class="sec">先頭艇別連対率</h2><div class="pills">' + [['all','全て'],['ip','一般戦'],['lady','女子戦'],['G','SG/G1〜G3']].map(function(z){ return '<a data-lcat="' + z[0] + '" class="' + (lc == z[0] ? 'on' : '') + '">' + z[1] + '</a>'; }).join('') + '</div>';
+  h += '<p class="note" style="padding-top:0">先頭(1着)の艇を選ぶと、そのときほかの艇が2着・3着に来る率。「AI」はこのレースの予想、「' + R.v + '」「全国」は過去1年に' + ld + '号艇が1着だったレースの実際(上のボタンのランクだけ)。色が濃いほど高い。</p>';
+  h += '<div class="og"><table class="t" style="min-width:420px"><colgroup><col style="width:28px"><col style="width:30px"><col><col style="width:46px"><col style="width:46px"><col style="width:46px"><col style="width:46px"><col style="width:48px"></colgroup><thead><tr><th rowspan="2">枠</th><th rowspan="2">先頭</th><th rowspan="2">レーサー</th><th colspan="2">AI(このレース)</th><th colspan="2">' + R.v + ' ' + (LV ? LV[0] + 'R' : '') + '</th><th>全国</th></tr><tr><th>2着</th><th>3着</th><th>2着</th><th>3着</th><th>2連対</th></tr></thead><tbody>';
   B.forEach(function(x){
-    if (x.b == ld) { h += '<tr style="background:#E8EBF0"><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '" checked></td><td class="rc"><b>' + x.nm + '</b></td><td colspan="3"><small>先頭艇として選択中(1着率 ' + pct(pl) + ')</small></td></tr>'; return; }
+    if (x.b == ld) { h += '<tr style="background:#E8EBF0"><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '" checked></td><td class="rc"><b>' + x.nm + '</b></td><td colspan="5"><small>先頭艇として選択中(AIの1着率 ' + pct(pl) + ')</small></td></tr>'; return; }
     var p2 = 0, p3 = 0; Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number); if (c[0] != ld) return; if (c[1] == x.b) p2 += J[k]; if (c[2] == x.b) p3 += J[k]; });
     p2 /= (pl || 1); p3 /= (pl || 1);
-    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '"></td><td class="rc"><b>' + x.nm + '</b></td><td><b>' + pct(p2 + p3, 0) + '</b></td><td>' + pct(p2, 0) + '</td><td>' + pct(p3, 0) + '</td></tr>'; });
-  h += '</tbody></table>';
+    var v2 = LV ? LV[1][x.b - 1] : null, v3 = LV ? LV[2][x.b - 1] : null, z2 = LZ ? LZ[1][x.b - 1] : null;
+    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '"></td><td class="rc"><b>' + x.nm + '</b></td>'
+      + '<td' + hm(p2, .45) + '><b>' + pct(p2, 0) + '</b></td><td' + hm(p3, .45) + '>' + pct(p3, 0) + '</td>'
+      + '<td' + hm(v2, .45, 'b') + '>' + pct(v2, 0) + '</td><td' + hm(v3, .45, 'b') + '>' + pct(v3, 0) + '</td><td' + hm(z2, .45, 'g') + '>' + pct(z2, 0) + '</td></tr>'; });
+  h += '</tbody></table></div>';
   h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。2-3着は2着か3着に来る確率(3連対率−1着率)。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
   return h; }
+// 数字の大きさで背景に色(0→白、mx以上→いちばん濃い)。c: r=赤 b=青 g=緑
+function hm(p, mx, c){ if (p == null || isNaN(p)) return ''; var a = Math.max(0, Math.min(1, p / mx)) * .55, C = {r:'226,55,55', b:'45,105,220', g:'30,150,90'}[c || 'r'];
+  return ' style="background:rgba(' + C + ',' + a.toFixed(2) + ')' + (a > .4 ? ';font-weight:700' : '') + '"'; }
 function rk(vals, b){ var v = vals[b]; if (v == null) return ''; var s = Object.keys(vals).map(function(k){ return vals[k]; }).filter(function(x){ return x != null; }).sort(function(a,b){ return a-b; });
   return v == s[0] ? 'h1' : v == s[1] ? 'h2' : ''; }
 function pEx(R){
@@ -519,6 +528,7 @@ function bind(R){
   P.querySelectorAll('[data-lead]').forEach(function(a){ a.onchange = function(){ S.lead = +a.dataset.lead; re(); }; });
   P.querySelectorAll('[data-wksel]').forEach(function(a){ a.onclick = function(){ S.wkSel = +a.dataset.wksel; re(); }; });
   P.querySelectorAll('[data-gcat]').forEach(function(a){ a.onclick = function(){ S.gcat = a.dataset.gcat; re(); }; });
+  P.querySelectorAll('[data-lcat]').forEach(function(a){ a.onclick = function(){ S.lcat = a.dataset.lcat; re(); }; });
   P.querySelectorAll('[data-per2]').forEach(function(a){ a.onclick = function(){ S.per = a.dataset.per2; re(); }; });
   P.querySelectorAll('[data-racer]').forEach(function(a){ a.onclick = function(){ openRacer(a.dataset.racer); }; });
   P.querySelectorAll('[data-ai]').forEach(function(a){ a.onclick = function(){ if (a.classList.contains('dis')) return; S.ai = a.dataset.ai; re(); }; });

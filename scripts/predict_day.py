@@ -393,6 +393,9 @@ def main():
                           boats=boats, tri_pre=[[k, round(v, 4)] for k, v in harville(pw)], tri_post=[[k, round(v, 4)] for k, v in harville(qw)] if len(qw) == 6 else []))
     os.makedirs(out, exist_ok=True)
     write_racers(df, day, races, out)
+    try:   # 先頭艇別連対率(過去1年・場×ランク): 今日の場と全国だけ
+        LA = json.load(open("snap/lead.json")); LEAD = {k: v for k, v in LA.items() if k == "0" or int(k) in {x["j"] for x in races}}
+    except Exception: LEAD = {}
     import hashlib
     tpl = open(os.path.join(os.path.dirname(__file__), "page.html"), encoding="utf-8").read()
     tv = hashlib.md5(tpl.encode()).hexdigest()[:8]
@@ -402,7 +405,7 @@ def main():
             print(out, "変化なし"); return
     except (OSError, ValueError, KeyError):
         pass
-    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races)
+    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races, lead=LEAD)
     json.dump(data, open(f"{out}/data.json", "w"), ensure_ascii=False)
     open(f"{out}/index.html", "w", encoding="utf-8").write(tpl.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False)))
     print(out, len(races), "races; 展示後あり", sum(1 for r in races if r["tri_post"]))

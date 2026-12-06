@@ -81,11 +81,29 @@ def main():
                                                  None if pd.isna(a.st) else (("F" if a.st_f else "") + f"{a.st:.2f}"[1:]), None if pd.isna(a.st_rk) else int(a.st_rk),
                                                  a.fin_raw if pd.isna(a.finish) else int(a.finish), a.combo if isinstance(a.combo, str) else ""] for a in g.itertuples()]
     os.makedirs("snap", exist_ok=True)
+    lead_stats(r)
     json.dump(out, open("snap/racers.json", "w"), ensure_ascii=False, separators=(",", ":"))
     m = r[r["d"] > asof - pd.Timedelta(days=120)].dropna(subset=["motor"])
     mg = m.groupby(["jcd", "motor"]).agg(n=("finish", "size"), t2=("finish", lambda s: (s <= 2).mean()), t3=("finish", lambda s: (s <= 3).mean()), w=("finish", lambda s: (s == 1).mean()))
     json.dump({f"{int(j)}_{int(mo)}": [int(v.n), round(v.w, 3), round(v.t2, 3), round(v.t3, 3)] for (j, mo), v in mg.iterrows()}, open("snap/motors.json", "w"), separators=(",", ":"))
     print("racers", len(out), "asof", asof.date(), os.path.getsize("snap/racers.json") // 1024, "KB")
+
+def lead_stats(r):
+    """先頭艇別連対率(過去1年): 場×レースのランク(全て・一般戦・女子戦・SG/G1〜G3)×1着の枠 → [レース数, 2着率(枠1〜6), 3着率(枠1〜6)]。
+    場ごとのほかに全国("0")も。 → snap/lead.json"""
+    x = r.drop_duplicates(K + ["boat"])
+    pos = x[x["finish"].isin([1, 2, 3])].pivot_table(index=K, columns="finish", values="boat", aggfunc="first").dropna()
+    pos.columns = ["f1", "f2", "f3"]; pos = pos.reset_index()
+    rc = x.drop_duplicates(K)[K + ["gcat", "lady"]]; pos = pos.merge(rc, on=K, how="left")
+    L = {}
+    for scope, g0 in [("0", pos)] + [(str(int(j)), g) for j, g in pos.groupby("jcd")]:
+        for cat, sel in (("all", g0["f1"] > 0), ("ip", (g0["gcat"] == "ip") & ~g0["lady"].astype(bool)), ("lady", g0["lady"].astype(bool)), ("G", g0["gcat"] == "G")):
+            g1 = g0[sel]
+            for h, g in g1.groupby("f1"):
+                n = len(g)
+                L.setdefault(scope, {}).setdefault(cat, {})[str(int(h))] = [n, [round((g["f2"] == b).mean(), 3) for b in range(1, 7)], [round((g["f3"] == b).mean(), 3) for b in range(1, 7)]]
+    json.dump(L, open("snap/lead.json", "w"), separators=(",", ":"))
+    print("lead.json", os.path.getsize("snap/lead.json") // 1024, "KB")
 
 if __name__ == "__main__":
     main()
