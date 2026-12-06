@@ -147,9 +147,22 @@ function nearest(j){ var rs = D.races.filter(function(x){ return x.j == j; }), t
 // ---- AIの確率: 1着率(展示後があれば展示後)から、全券種の確率を Harville で
 function W(R, mode){ var m = mode || (R.tri_post.length ? 'post' : 'pre'), o = {};
   R.boats.forEach(function(x){ o[x.b] = m == 'post' && x.qw != null ? x.qw : x.pw; }); return o; }
-function joint(R){ var p = W(R), J = {};
+// 3連単の確率: 1着率だけのHarvilleから始めて、1着・2着・3着の各着順の確率が
+// AIの「1着率」「ちょうど2着(2連対率−1着率)」「ちょうど3着(3連対率−2連対率)」に合うように繰り返し合わせる(反復比例調整)
+var JC = {};
+function joint(R){ var post = R.tri_post.length > 0, key = R.j + '_' + R.r + (post ? 'p' : ''), m = [{}, {}, {}], J = {};
+  if (JC[key] && JC[key].u == D.updated) return JC[key].J;
+  R.boats.forEach(function(x){ var w = post && x.qw != null ? x.qw : x.pw, t2 = post && x.q2 != null ? x.q2 : x.p2, t3 = post && x.q3 != null ? x.q3 : x.p3;
+    m[0][x.b] = Math.max(1e-4, w); m[1][x.b] = Math.max(1e-4, (t2 || 0) - w); m[2][x.b] = Math.max(1e-4, (t3 || 0) - (t2 || 0)); });
+  [0,1,2].forEach(function(i){ var t = 0; for (var b in m[i]) t += m[i][b]; for (var b2 in m[i]) m[i][b2] /= t; });
+  var p = m[0];
   for (var a=1;a<=6;a++) for (var b=1;b<=6;b++) for (var c=1;c<=6;c++) { if (a==b||b==c||a==c) continue;
     J[a+'-'+b+'-'+c] = p[a] * p[b]/(1-p[a]) * p[c]/Math.max(1e-6, 1-p[a]-p[b]); }
+  var K = Object.keys(J);
+  for (var it = 0; it < 40; it++) for (var pos = 0; pos < 3; pos++) { var mg = {};
+    K.forEach(function(k){ var x = k.split('-')[pos]; mg[x] = (mg[x] || 0) + J[k]; });
+    K.forEach(function(k){ var x = k.split('-')[pos]; J[k] *= m[pos][x] / mg[x]; }); }
+  JC[key] = {u: D.updated, J: J};
   return J; }
 function probs(R, bt){ var J = joint(R), P = {};
   Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number), q = J[k], s;
@@ -207,7 +220,7 @@ function venue(j, r){
   var rs = D.races.filter(function(x){ return x.j == j; }); if (!rs.length) { topPage(); return; }
   var t = nowHM(); if (!r) r = nearest(j);
   var R = race(j, r) || rs[0], g = grade(R), key = R.j + '_' + R.r;
-  if (S.key != key) { S.key = key; S.f = {1:[],2:[],3:[]}; S.aru = {}; S.sumc = null; }
+  if (S.key != key) { S.key = key; S.f = {1:[],2:[],3:[]}; S.aru = {}; S.sumc = null; S.heads = []; }
   var VS = []; D.races.forEach(function(x){ if (!VS.some(function(v){ return v.j == x.j; })) VS.push({j:x.j, v:x.v}); });
   var h = '<div class="vh"><select id="vsel" class="vsel">' + VS.map(function(v){ return '<option value="' + v.j + '"' + (v.j == R.j ? ' selected' : '') + '>' + v.v + '</option>'; }).join('') + '</select><span>' + md(D.date) + ' ' + dayName(R) + '</span></div>';
   h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + cupName(R) + '</div>';
@@ -292,14 +305,14 @@ function pAI(R){
   var h = '<div class="seg"><a data-ai="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI</a><a data-ai="post" class="' + (m == 'post' ? 'on' : '') + (has ? '' : ' dis') + '">展示後AI' + (has ? '' : '(展示後に)') + '</a></div>';
   var B = R.boats, k = m == 'post' ? ['qw','q2','q3'] : ['pw','p2','p3'];
   var ord = B.slice().sort(function(a,b){ return b[k[0]]-a[k[0]]; }), MK = ['◎','○','▲','△'], mk = {}; ord.forEach(function(x, i){ mk[x.b] = MK[i] || ''; });
-  h += maeHtml(R) + '<table class="t"><colgroup><col style="width:30px"><col style="width:24px"><col><col style="width:86px"><col style="width:52px"><col style="width:52px"></colgroup><thead><tr><th>枠</th><th>印</th><th>レーサー</th><th>1着率</th><th>2連対</th><th>3連対</th></tr></thead><tbody>';
+  h += maeHtml(R) + '<table class="t"><colgroup><col style="width:30px"><col style="width:24px"><col><col style="width:80px"><col style="width:50px"><col style="width:46px"><col style="width:46px"></colgroup><thead><tr><th>枠</th><th>印</th><th>レーサー</th><th>1着率</th><th>2-3着</th><th>2連対</th><th>3連対</th></tr></thead><tbody>';
   B.forEach(function(x){ var d = m == 'post' && x.pw != null && x.qw != null ? x.qw - x.pw : null;
     h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td style="font-weight:800">' + mk[x.b] + '</td><td class="rc"><a data-racer="' + x.tb + '"><b>' + x.nm + '</b></a><span class="cl ' + x.cls + '">' + x.cls + '</span></td>'
       + '<td class="pc"><b>' + pct(x[k[0]]) + '</b><div class="bar"><i style="width:' + Math.round(x[k[0]]*100) + '%"></i></div>' + (d != null ? '<span class="dlt ' + (d >= 0 ? 'u' : 'd') + '">展示前から' + (d >= 0 ? '+' : '') + (d*100).toFixed(1) + '</span>' : '') + '</td>'
-      + '<td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
+      + '<td><b>' + pct(Math.max(0, x[k[2]] - x[k[0]]), 0) + '</b></td><td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
   h += '</tbody></table>';
   h += '<div class="box"><h3>このレース</h3><div class="kv"><span>万舟率(3連単1万円以上)</span><b class="man' + (R.man >= .2 ? ' hot' : '') + '">' + pct(R.man, 0) + '</b></div><div class="kv"><span>3連単配当の中央値</span><b>' + yen(R.q50) + '</b></div><div class="kv"><span>AI本命の1着率</span><b>' + pct(ord[0][k[0]]) + '</b></div></div>';
-  h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
+  h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。2-3着は2着か3着に来る確率(3連対率−1着率)。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
   return h; }
 function rk(vals, b){ var v = vals[b]; if (v == null) return ''; var s = Object.keys(vals).map(function(k){ return vals[k]; }).filter(function(x){ return x != null; }).sort(function(a,b){ return a-b; });
   return v == s[0] ? 'h1' : v == s[1] ? 'h2' : ''; }
@@ -356,11 +369,25 @@ function pTool(R){
   var btSel = function(key){ return '<div class="sel2">券種 <select data-btsel="' + key + '">' + ['3t','3f','2t','2f','wide'].map(function(b){ return '<option value="' + b + '"' + (S[key] == b ? ' selected' : '') + '>' + BT[b] + '</option>'; }).join('') + '</select></div>'; };
   var srt = function(a){ return a.slice().sort().join('-'); };
   if (S.tool == 'rec') {
+    var bt = S.recBt, ord1 = /t$/.test(bt) || bt == 'tan', H = ord1 ? '頭' : '軸', w = W(R), J = joint(R);
     h += btSel('recBt') + '<div class="sel2">合成の目安 <select id="cap">' + [1.5,2,2.5,3,4,5].map(function(c){ return '<option' + (S.recCap == c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select> 倍以上 ・ 最大20点</div>';
-    var bt = S.recBt, P = probs(R, bt), cand = Object.keys(P).sort(function(a,b){ return P[b]-P[a]; }), tk = [], inv = 0;
+    h += '<p class="note" style="padding-top:0">' + H + 'にする艇を選ぶと、その艇' + (ord1 ? 'が1着' : 'を含む') + 'の目を、AIの当たる率が高い順に、合成オッズが目安を切らないところまで自動で入れます(何艇選んでもOK)。</p>';
+    S.heads = S.heads || [];
+    R.boats.slice().sort(function(a,b){ return w[b.b]-w[a.b]; }).forEach(function(x){ var on = S.heads.indexOf(x.b) >= 0, p23 = 0;
+      Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number); if (c[1] == x.b || c[2] == x.b) p23 += J[k]; });
+      h += '<div class="fb two" style="grid-template-columns:1fr 64px 92px"><span class="nm">' + sq(x.b) + '<span>' + x.nm + '<small style="display:block">1着' + pct(w[x.b], 0) + ' ・ 2-3着' + pct(p23, 0) + '</small></span></span><span></span><button class="tg' + (on ? ' on' : '') + '" data-head="' + x.b + '">' + (on ? H + 'から外す' : H + 'にする') + '</button></div>'; });
+    var P = probs(R, bt), hasH = function(k){ var c = k.split('-').map(Number); return ord1 ? S.heads.indexOf(c[0]) >= 0 : c.some(function(b){ return S.heads.indexOf(b) >= 0; }); };
+    var cand = Object.keys(P).filter(hasH).sort(function(a,b){ return P[b]-P[a]; }), tk = [], inv = 0;
     cand.forEach(function(k){ if (tk.length >= 20) return; var o = oddsOf(R, bt, k);
-      if (o > 0) { if (1/(inv + 1/o) < S.recCap) return; inv += 1/o; tk.push(k); } else if (!R.od && tk.length < 6) tk.push(k); });
-    h += '<p class="note" style="padding-top:0">AIの当たる率が高い順に、合成オッズが目安を切らないところまで自動で入れます' + (R.od ? '' : '(オッズが出るまでは確率の高い6点だけ)') + '。</p>' + resBox(R, bt, tk);
+      if (o > 0) { if (1/(inv + 1/o) < S.recCap) return; inv += 1/o; tk.push(k); } else if (!R.od && tk.length < 8) tk.push(k); });
+    if (!S.heads.length) h += '<div class="empty">' + H + 'を選ぶと買い目が出ます</div>';
+    else {
+      S.heads.forEach(function(hb){ var mine = tk.filter(function(k){ var c = k.split('-').map(Number); return ord1 ? c[0] == hb : c.indexOf(hb) >= 0; }), cv = 0;
+        mine.forEach(function(k){ cv += P[k] || 0; });
+        var base = ord1 ? w[hb] : (function(){ var t = 0; Object.keys(J).forEach(function(k){ if (k.split('-').map(Number).indexOf(hb) >= 0) t += J[k]; }); return t; })();
+        h += '<p class="note" style="padding:6px 16px 0">' + sq(hb) + ' が' + H + 'のとき ' + mine.length + '点 ・ この艇が' + (ord1 ? '1着' : '3着以内') + 'なら当たる見込み ' + pct(Math.min(1, cv / (base || 1)), 0) + '</p>'; });
+      h += (R.od ? '' : '<p class="note" style="padding-top:4px">オッズが出るまでは、確率の高い8点まで。</p>') + resBox(R, bt, tk);
+    }
   } else if (S.tool == 'form') {
     var bt2 = S.ruBt, two = /^2|wide/.test(bt2), ord = /t$/.test(bt2), lab = ord ? ['1着','2着','3着'] : ['1頭目','2頭目','3頭目'];
     h += btSel('ruBt');
@@ -394,6 +421,7 @@ function bind(R){
   P.querySelectorAll('[data-btsel]').forEach(function(a){ a.onchange = function(){ S[a.dataset.btsel] = a.value; re(); }; });
   var cap = P.querySelector('#cap'); if (cap) cap.onchange = function(){ S.recCap = +cap.value; re(); };
   P.querySelectorAll('[data-f]').forEach(function(a){ a.onclick = function(){ var L = S.f[a.dataset.f], b = +a.dataset.b, i = L.indexOf(b); if (i >= 0) L.splice(i, 1); else L.push(b); re(); }; });
+  P.querySelectorAll('[data-head]').forEach(function(a){ a.onclick = function(){ var b = +a.dataset.head; S.heads = S.heads || []; var i = S.heads.indexOf(b); if (i >= 0) S.heads.splice(i, 1); else S.heads.push(b); re(); }; });
   P.querySelectorAll('[data-aru]').forEach(function(a){ a.onclick = function(){ S.aru[+a.dataset.b] = a.dataset.aru; re(); }; });
   var f0 = P.querySelector('[data-act="f0"]'); if (f0) f0.onclick = function(){ S.f = {1:[],2:[],3:[]}; re(); };
   P.querySelectorAll('[data-cell]').forEach(function(a){ a.onclick = function(){ var k = a.dataset.cell, key = R.j + '_' + R.r, bt = S.oddsBt;
