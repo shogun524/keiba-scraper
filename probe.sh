@@ -1,9 +1,25 @@
-# 展示がいつ出るか: 公式(beforeinfo)とBOATCAST(tkz)を30秒ごとに比べる
-end=$(( $(date +%s) + 1800 ))
-while [ $(date +%s) -lt $end ]; do
-  for jr in "07 09" "07 10" "15 10" "15 11" "24 09" "24 10"; do set -- $jr
-    o=$(curl -s -m 15 -A "Mozilla/5.0" "https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=$((10#$2))&jcd=$1&hd=$(TZ=Asia/Tokyo date +%Y%m%d)" | grep -oE 'is-fs12">\s*[0-9]\.[0-9]{2}\s*<' | head -1 | grep -oE '[0-9]\.[0-9]{2}')
-    b=$(curl -s -m 15 "https://race.boatcast.jp/hp_txt/$1/bc_j_tkz_$(TZ=Asia/Tokyo date +%Y%m%d)_$1_$2.txt" | head -c 300 | tr -d '\r\n' | cut -c1-60)
-    echo "$(TZ=Asia/Tokyo date +%H:%M:%S) $1-$2 公式[$o] BC[$b]" >> times.txt
-  done; sleep 30
-done
+# 展示がいつ出るか: 公式(beforeinfo)とBOATCAST(tkz)を20秒ごとに比べる(初めて展示タイムが入った時刻)
+cat > p.py <<'P'
+import sys, time, re, urllib.request, datetime as dt
+sys.path.insert(0, "../scripts"); from parse_bc import parse_tkz
+JST = dt.timezone(dt.timedelta(hours=9)); ymd = dt.datetime.now(JST).strftime("%Y%m%d")
+R = [(24, 10), (7, 10), (15, 11), (24, 11)]; seen = {}
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept-Language": "ja"}
+def get(u):
+    try: return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=15).read().decode("utf-8", "ignore")
+    except Exception as e: return "ERR " + str(e)
+end = time.time() + 2700
+while time.time() < end:
+    for j, r in R:
+        o = get(f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r}&jcd={j:02d}&hd={ymd}")
+        ot = re.findall(r'<td rowspan="4">\s*(\d\.\d\d)\s*</td>', o)
+        b = get(f"https://race.boatcast.jp/hp_txt/{j:02d}/bc_j_tkz_{ymd}_{j:02d}_{r:02d}.txt")
+        T = parse_tkz(b) if not b.startswith("ERR") else {}
+        bt = [v.get("tenji") for v in T.values() if v.get("tenji")]
+        now = dt.datetime.now(JST).strftime("%H:%M:%S")
+        for src, ok in (("公式", bool(ot)), ("BC", bool(bt))):
+            if ok and (j, r, src) not in seen: seen[(j, r, src)] = now; print(now, j, r, src, ot[:6] if src == "公式" else bt, flush=True)
+        if (j, r, "x") not in seen: seen[(j, r, "x")] = 1; print(now, j, r, "official len", len(o), "Denied" in o, o[:80].replace("\n"," "), flush=True)
+    time.sleep(20)
+P
+python3 p.py > times2.txt 2>&1
