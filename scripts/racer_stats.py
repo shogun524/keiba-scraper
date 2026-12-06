@@ -11,6 +11,14 @@ def main():
     r = pd.read_csv("data/result.csv", low_memory=False)
     p = pd.read_csv("data/program.csv", usecols=K + ["boat", "toban", "motor"], low_memory=False)
     r = r.merge(p, on=K + ["boat", "toban"], how="left")
+    # レースのランク(一般・女子戦・G3以上)
+    import sys; sys.path.insert(0, os.path.dirname(__file__))
+    from predict_day import guess_grade
+    pt = pd.read_csv("data/program.csv", usecols=K + ["title"], low_memory=False).drop_duplicates(K)
+    r = r.merge(pt, on=K, how="left"); t = r["title"].fillna("")
+    gm = {x: guess_grade(x) for x in t.unique()}
+    r["gcat"] = np.where(t.map(gm) != "一般", "G", "ip")
+    r["lady"] = t.str.contains("レディース|ヴィーナス|ビーナス|女子")
     r["d"] = pd.to_datetime(r["date"].astype(str))
     asof = r["d"].max(); r = r[r["d"] > asof - pd.Timedelta(days=366)].copy()
     r["stv"] = r["st"].where(r["st_f"] == 0)
@@ -28,6 +36,23 @@ def main():
             if pd.isna(c): continue
             o = out.setdefault(int(tb), {}).setdefault(per, {"c": {}, "k": {}})
             o["c"][int(c)] = [int(v.n), round(v.w / v.n, 3), round(v.t2 / v.n, 3), round(v.t3 / v.n, 3), None if pd.isna(v.st) else round(v.st, 3), None if pd.isna(v.sr) else round(v.sr, 2)]
+        # ランク別のコース別スタート(出走・平均ST・ST順位)
+        for cat, sel in (("ip", (x["gcat"] == "ip") & ~x["lady"]), ("lady", x["lady"]), ("G", x["gcat"] == "G")):
+            gg = x[sel].groupby(["toban", "course"]).agg(n=("finish", "size"), st=("stv", "mean"), sr=("st_rk", "mean"))
+            for (tb, c), v in gg.iterrows():
+                if pd.isna(c): continue
+                o = out.setdefault(int(tb), {}).setdefault(per, {"c": {}, "k": {}})
+                o.setdefault("g", {}).setdefault(cat, {})[int(c)] = [int(v.n), None if pd.isna(v.st) else round(v.st, 3), None if pd.isna(v.sr) else round(v.sr, 2)]
+        # コースごとの決まり手率(そのコースで走った回数に対する割合)
+        for (tb, c), g3 in x.dropna(subset=["course"]).groupby(["toban", "course"]):
+            n = len(g3); c = int(c); o = out.setdefault(int(tb), {}).setdefault(per, {"c": {}, "k": {}})
+            if c == 1:
+                kk = {"逃げ": ((g3.finish == 1) & (g3.wk == "逃げ")).sum(), "差され": ((g3.finish != 1) & (g3.wk == "差し")).sum(),
+                      "まくられ": ((g3.finish != 1) & (g3.wk == "まくり")).sum(), "まくられ差し": ((g3.finish != 1) & (g3.wk == "まくり差し")).sum()}
+            else:
+                kk = {km: ((g3.finish == 1) & (g3.wk == km)).sum() for km in ("差し", "まくり", "まくり差し", "抜き")}
+                kk["逃し"] = ((g3.finish == 2) & (g3.wk == "逃げ")).sum() if c == 2 else 0   # 2コース: 1コースに逃げられて2着
+            o.setdefault("kc", {})[c] = dict({k: round(v / n, 3) for k, v in kk.items()}, n=n)
         c1 = x[x["course"] == 1]
         k1 = c1.groupby("toban").agg(n=("finish", "size"), nige=("wk", lambda s: 0), )
         for tb, g1 in c1.groupby("toban"):
