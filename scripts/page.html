@@ -244,7 +244,7 @@ function venue(j, r){
   var rs = D.races.filter(function(x){ return x.j == j; }); if (!rs.length) { topPage(); return; }
   var t = nowHM(); if (!r) r = nearest(j);
   var R = race(j, r) || rs[0], g = grade(R), key = R.j + '_' + R.r;
-  if (S.key != key) { S.key = key; S.f = {1:[],2:[],3:[]}; S.aru = {}; S.sumc = null; S.heads = []; S.wkSel = 1; }
+  if (S.key != key) { S.key = key; S.f = {1:[],2:[],3:[]}; S.aru = {}; S.sumc = null; S.heads = []; S.wkSel = 1; S.lead = null; }
   var VS = []; D.races.forEach(function(x){ if (!VS.some(function(v){ return v.j == x.j; })) VS.push({j:x.j, v:x.v}); });
   var h = '<div class="vh"><select id="vsel" class="vsel">' + VS.map(function(v){ return '<option value="' + v.j + '"' + (v.j == R.j ? ' selected' : '') + '>' + v.v + '</option>'; }).join('') + '</select><span>' + md(D.date) + ' ' + dayName(R) + '</span></div>';
   h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + cupName(R) + '</div>';
@@ -375,6 +375,16 @@ function pAI(R){
   if (fl) h += '<div class="box" style="border-color:' + (fl == 2 ? '#C9362F' : '#F0B48F') + ';background:' + (fl == 2 ? '#FDECEB' : '#FFF7EC') + '"><h3>' + (fl == 2 ? '⚠ イン飛びやすい' : '△ イン飛び注意') + '</h3><p class="note" style="padding:0">' + (fl == 2 ? 'AIで1号艇が本命でない、または1着率35%未満。過去(2025〜26年)の同じ条件で1号艇の1着は約25%。' : 'AIで1号艇の1着率45%未満、2番手との差が小さい、または2着止まりになりやすい形。過去の同じ条件で1号艇の1着は約40%(全体は55%)。') + '</p></div>';
   var MM = manOf(R);
   h += '<div class="box"><h3>このレース</h3><div class="kv"><span>万舟率(3連単1万円以上)<small style="display:block;color:#888">' + (MM.src == 'AI' ? 'オッズ前: AIの数字から' : 'オッズ込み: AIの3連単確率×実際のオッズから') + '</small></span><b class="man' + (MM.man >= .25 ? ' hot' : '') + '">' + pct(MM.man, 0) + '</b></div><div class="kv"><span>3連単配当の中央値</span><b>' + yen(MM.q50) + '</b></div><div class="kv"><span>AI本命の1着率</span><b>' + pct(ord[0][k[0]]) + '</b></div></div>';
+  // 先頭艇別連対率: 選んだ艇が1着のとき、ほかの艇が2着・3着に来る率(AIの3連単確率から)
+  var J = joint(R), ld = S.lead || ord[0].b, pl = 0; Object.keys(J).forEach(function(k){ if (+k.split('-')[0] == ld) pl += J[k]; });
+  h += '<h2 class="sec">先頭艇別連対率</h2><p class="note" style="padding-top:0">先頭(1着)の艇を選ぶと、そのときほかの艇が2着・3着に来る率。</p>';
+  h += '<table class="t"><colgroup><col style="width:30px"><col style="width:44px"><col><col style="width:60px"><col style="width:56px"><col style="width:56px"></colgroup><thead><tr><th>枠</th><th>先頭</th><th>レーサー</th><th>着取率</th><th>2着率</th><th>3着率</th></tr></thead><tbody>';
+  B.forEach(function(x){
+    if (x.b == ld) { h += '<tr style="background:#E8EBF0"><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '" checked></td><td class="rc"><b>' + x.nm + '</b></td><td colspan="3"><small>先頭艇として選択中(1着率 ' + pct(pl) + ')</small></td></tr>'; return; }
+    var p2 = 0, p3 = 0; Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number); if (c[0] != ld) return; if (c[1] == x.b) p2 += J[k]; if (c[2] == x.b) p3 += J[k]; });
+    p2 /= (pl || 1); p3 /= (pl || 1);
+    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '"></td><td class="rc"><b>' + x.nm + '</b></td><td><b>' + pct(p2 + p3, 0) + '</b></td><td>' + pct(p2, 0) + '</td><td>' + pct(p3, 0) + '</td></tr>'; });
+  h += '</tbody></table>';
   h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。2-3着は2着か3着に来る確率(3連対率−1着率)。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
   return h; }
 function rk(vals, b){ var v = vals[b]; if (v == null) return ''; var s = Object.keys(vals).map(function(k){ return vals[k]; }).filter(function(x){ return x != null; }).sort(function(a,b){ return a-b; });
@@ -506,6 +516,7 @@ function pTool(R){
   return h; }
 function bind(R){
   var P = document.getElementById('pane'), re = function(){ P.innerHTML = pane(R); bind(R); };
+  P.querySelectorAll('[data-lead]').forEach(function(a){ a.onchange = function(){ S.lead = +a.dataset.lead; re(); }; });
   P.querySelectorAll('[data-wksel]').forEach(function(a){ a.onclick = function(){ S.wkSel = +a.dataset.wksel; re(); }; });
   P.querySelectorAll('[data-gcat]').forEach(function(a){ a.onclick = function(){ S.gcat = a.dataset.gcat; re(); }; });
   P.querySelectorAll('[data-per2]').forEach(function(a){ a.onclick = function(){ S.per = a.dataset.per2; re(); }; });
