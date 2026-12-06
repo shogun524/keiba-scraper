@@ -123,7 +123,7 @@
 </head>
 <body>
 <header class="top"><div class="logo">BOAT AI<small>ボートレースAI予想</small></div>
-<nav class="gnav"><a href="#" id="nTop">トップ</a><a href="#list" id="nList">締切が近い順</a><a href="#results" id="nRes">レース結果</a></nav></header>
+<nav class="gnav"><a href="#" id="nTop">トップ</a><a href="#list" id="nList" style="display:none"></a><a href="#results" id="nRes">レース結果</a></nav></header>
 <main id="app"></main>
 <div id="sheet"></div>
 <script>
@@ -206,7 +206,7 @@ function row(R){ var f = fav(R);
 function topPage(){
   var U = upcoming(), h = '<h2 class="sec">発走直前のレース</h2>';
   h += U.length ? '<div class="soon">' + U.slice(0, 8).map(card).join('') + '</div>' : '<div class="empty">今日のレースは終わりました</div>';
-  h += '<h2 class="sec">締切が近い順</h2><div class="list">' + U.slice(0, 12).map(row).join('') + '</div>' + (U.length > 12 ? '<a class="btn ghost" href="#list">全部見る(' + U.length + 'レース)</a>' : '');
+  if (U.length > 8) h += '<a class="btn ghost" href="#list">残りのレースを締切順に全部見る(' + U.length + 'レース)</a>';
   h += '<h2 class="sec">レース情報</h2><div class="datebar">' + md(D.date) + 'のレース</div><div class="grid">';
   var NM = ['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'], t = nowHM();
   NM.forEach(function(v, i){ var rs = D.races.filter(function(r){ return r.j == i+1; });
