@@ -3,7 +3,7 @@ cat > p.py <<'P'
 import sys, time, re, urllib.request, datetime as dt
 sys.path.insert(0, "../scripts"); from parse_bc import parse_tkz
 JST = dt.timezone(dt.timedelta(hours=9)); ymd = dt.datetime.now(JST).strftime("%Y%m%d")
-R = [(24, 11), (7, 11), (15, 12), (24, 12)]; seen = {}
+R = [(24, 10), (7, 10), (15, 11), (24, 11)]; seen = {}
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept-Language": "ja"}
 def get(u):
     try: return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=15).read().decode("utf-8", "ignore")
