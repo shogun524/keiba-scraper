@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/home/runner/work/keiba-scraper/keiba-scraper/probe/p.py", line 2, in <module>
+    sys.path.insert(0, "../scripts"); from parse_bc import parse_tkz
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/keiba-scraper/keiba-scraper/probe/../scripts/parse_bc.py", line 6, in <module>
+    import pandas as pd
+ModuleNotFoundError: No module named 'pandas'
