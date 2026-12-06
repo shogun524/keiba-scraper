@@ -35,6 +35,37 @@ def attach_snap(df):
         df = in_race(df, c, asc=(c == "r_st_v"))
     return df
 
+def parse_official(t):
+    """公式(boatrace.jp)の直前情報ページ → BOATCASTのtkzと同じ形 {艇: {tenji, adj, weight, tilt, ex_course, ex_st, ex_f}}。
+    12/6夜に調べたら、展示タイムは公式のほうがBOATCASTより2〜3分早く出る(締切の16〜20分前)"""
+    out = {}
+    for blk in re.findall(r'<tbody class="is-fs12\s*">(.*?)</tbody>', t, re.S):
+        b = re.search(r'is-boatColor(\d) is-fs14" rowspan="4">(\d)<', blk)
+        tds = re.findall(r'<td rowspan="(\d)">\s*([^<]*?)\s*</td>', blk)
+        if not b or len(tds) < 4: continue
+        v = [x[1].replace("kg", "").replace("&nbsp;", "").strip() for x in tds]
+        f = lambda x: float(x) if re.fullmatch(r"-?\d*\.?\d+", x or "") else None
+        # 並び: 体重(2), 展示タイム(4), チルト(4), プロペラ(4), 調整重量(2)
+        out[int(b.group(2))] = dict(weight=f(v[0]), tenji=f(v[1]), tilt=f(v[2]), adj=f(v[-1]) or 0)
+    if not out or not any(x.get("tenji") for x in out.values()): return {}
+    i = t.find("スタート展示")
+    for c, (bn, st) in enumerate(re.findall(r'table1_boatImage1Number[^>]*>(\d)</span>.*?table1_boatImage1Time[^>]*>\s*([^<]*)<', t[i:], re.S)[:6]):
+        bn = int(bn); st = st.strip()
+        if bn in out:
+            out[bn].update(ex_course=c + 1, ex_st=f(re.sub(r"^[FL]", "", st)) if re.search(r"\d", st) else None, ex_f=1 if st[:1] in ("F", "L") else 0)
+    if sum(v.get("ex_f", 0) for v in out.values()) >= 3:   # 書きかけ(Fだらけ)のときはスタ展を使わない(あとでBOATCASTで入る)
+        for v in out.values():
+            for k in ("ex_course", "ex_st", "ex_f"): v.pop(k, None)
+    return out
+
+def get_official(jcd, rno, ymd):
+    try:
+        req = urllib.request.Request(f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={rno}&jcd={jcd:02d}&hd={ymd}",
+                                     headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept-Language": "ja"})
+        return urllib.request.urlopen(req, timeout=15).read().decode("utf-8", "ignore")
+    except Exception:
+        return ""
+
 def bc_live(df, day, fetch):
     """BOATCASTの直前情報とオリ展。取れたレースだけ埋まる。live/ に保存して使い回す"""
     os.makedirs("live", exist_ok=True)
@@ -52,17 +83,29 @@ def bc_live(df, day, fetch):
                 if now < t - dt.timedelta(minutes=50) or now > t + dt.timedelta(minutes=30) and k in cache: continue
             todo.append((int(jcd), int(rno)))
         ymd = f"{day:%Y%m%d}"
+        dlm = {}
+        for (jcd, rno), g in df.groupby(["jcd", "rno"]):
+            dl = g["deadline"].iloc[0]
+            if isinstance(dl, str): dlm[(int(jcd), int(rno))] = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
         def one(jr):
             jcd, rno = jr; j = f"{jcd:02d}"
             tkz = get(f"{H}/hp_txt/{j}/bc_j_tkz_{ymd}_{j}_{rno:02d}.txt")
-            ori = get(f"{H}/txt/{j}/bc_oriten_{ymd}_{j}_{rno:02d}.txt") if tkz else ""
-            return jr, tkz, ori
+            T = parse_tkz(tkz) if tkz else {}
+            if not (T and any(v.get("tenji") for v in T.values())):   # BOATCASTにまだ無ければ公式(2〜3分早い)。締切の30分前から
+                t = dlm.get((jcd, rno))
+                if t is None or now >= t - dt.timedelta(minutes=30):
+                    T2 = parse_official(get_official(jcd, rno, ymd))
+                    if T2: T = T2; T["_off"] = 1
+            ori = get(f"{H}/txt/{j}/bc_oriten_{ymd}_{j}_{rno:02d}.txt") if T else ""
+            return jr, T, ori
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(8) as ex:   # 同時に取りにいって、出たらすぐ拾う
-            for (jcd, rno), tkz, ori in ex.map(one, todo):
-                T = parse_tkz(tkz) if tkz else {}; O = parse_ori(ori) if ori else {}
+            for (jcd, rno), T, ori in ex.map(one, todo):
+                O = parse_ori(ori) if ori else {}
+                off = bool(T.pop("_off", 0)) if T else False   # 公式から取ったときは、BOATCASTに出るまで取り直す
                 if T and any(v.get("tenji") for v in T.values()):
-                    cache[f"{jcd}_{rno}"] = {"tkz": T, "ori": O, "ori_done": bool(O) or jcd in (3, 9), "at": now.strftime("%H:%M")}
+                    cache[f"{jcd}_{rno}"] = {"tkz": T, "ori": O, "ori_done": (bool(O) or jcd in (3, 9)) and not off,
+                                             "at": (cache.get(f"{jcd}_{rno}") or {}).get("at") or now.strftime("%H:%M"), "src": "公式" if off else "BC"}
         json.dump(cache, open(path, "w"), ensure_ascii=False)
     rows = []
     for k, v in cache.items():
@@ -71,6 +114,8 @@ def bc_live(df, day, fetch):
             rows.append(dict(jcd=jcd, rno=rno, boat=int(b), **t, **(v["ori"].get(b) or v["ori"].get(str(b)) or {})))
     if rows:
         df = df.merge(pd.DataFrame(rows), on=["jcd", "rno", "boat"], how="left")
+        for c in ("tenji", "adj", "weight", "tilt", "ex_course", "ex_st", "ex_f"):
+            if c not in df.columns: df[c] = np.nan
     return df, {k: v.get("at") for k, v in cache.items()}
 
 def parse_odds(o3, o2, o1):
