@@ -41,20 +41,27 @@ def bc_live(df, day, fetch):
     cache = json.load(open(path)) if os.path.exists(path) else {}
     now = dt.datetime.now(JST)
     if fetch:
+        todo = []
         for (jcd, rno), g in df.groupby(["jcd", "rno"]):
             k = f"{jcd}_{rno}"
             if k in cache and cache[k].get("ori_done"): continue
             dl = g["deadline"].iloc[0]
-            if isinstance(dl, str):   # 締切の40分前より前は展示がまだ
+            if isinstance(dl, str):   # 締切の50分前から(展示はふつう25〜30分前)
                 t = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
-                if now < t - dt.timedelta(minutes=40) or now > t + dt.timedelta(minutes=30) and k in cache: continue
-            ymd = f"{day:%Y%m%d}"; j = f"{jcd:02d}"
+                if now < t - dt.timedelta(minutes=50) or now > t + dt.timedelta(minutes=30) and k in cache: continue
+            todo.append((int(jcd), int(rno)))
+        ymd = f"{day:%Y%m%d}"
+        def one(jr):
+            jcd, rno = jr; j = f"{jcd:02d}"
             tkz = get(f"{H}/hp_txt/{j}/bc_j_tkz_{ymd}_{j}_{rno:02d}.txt")
             ori = get(f"{H}/txt/{j}/bc_oriten_{ymd}_{j}_{rno:02d}.txt") if tkz else ""
-            T = parse_tkz(tkz) if tkz else {}; O = parse_ori(ori) if ori else {}
-            if T and any(v.get("tenji") for v in T.values()):
-                cache[k] = {"tkz": T, "ori": O, "ori_done": bool(O) or jcd in (3, 9), "at": now.strftime("%H:%M")}
-            time.sleep(0.1)
+            return jr, tkz, ori
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(8) as ex:   # 同時に取りにいって、出たらすぐ拾う
+            for (jcd, rno), tkz, ori in ex.map(one, todo):
+                T = parse_tkz(tkz) if tkz else {}; O = parse_ori(ori) if ori else {}
+                if T and any(v.get("tenji") for v in T.values()):
+                    cache[f"{jcd}_{rno}"] = {"tkz": T, "ori": O, "ori_done": bool(O) or jcd in (3, 9), "at": now.strftime("%H:%M")}
         json.dump(cache, open(path, "w"), ensure_ascii=False)
     rows = []
     for k, v in cache.items():
@@ -108,16 +115,19 @@ def odds_live(df, day, fetch):
     cache = json.load(open(path)) if os.path.exists(path) else {}
     if not fetch: return cache
     now = dt.datetime.now(JST); ymd = f"{day:%Y%m%d}"
+    todo = []
     for (jcd, rno), g in df.groupby(["jcd_i", "rno"]):
         dl = g["deadline"].iloc[0]
         if not isinstance(dl, str): continue
         t = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
-        if not (t - dt.timedelta(minutes=60) <= now <= t + dt.timedelta(minutes=3)): continue
-        j = f"{int(jcd):02d}"; r = f"{int(rno):02d}"
-        o3 = get(f"{H}/txt/{j}/bc_smt_od3_{ymd}_{j}_{r}.txt"); o2 = get(f"{H}/txt/{j}/bc_smt_od2_{ymd}_{j}_{r}.txt"); o1 = get(f"{H}/txt/{j}/bc_smt_od1_{ymd}_{j}_{r}.txt")
-        od = parse_odds(o3, o2, o1)
-        if od["3t"]: od["at"] = now.strftime("%H:%M"); cache[f"{int(jcd)}_{int(rno)}"] = od
-        time.sleep(0.1)
+        if t - dt.timedelta(minutes=60) <= now <= t + dt.timedelta(minutes=3): todo.append((int(jcd), int(rno)))
+    def one(jr):
+        j = f"{jr[0]:02d}"; r = f"{jr[1]:02d}"
+        return jr, parse_odds(get(f"{H}/txt/{j}/bc_smt_od3_{ymd}_{j}_{r}.txt"), get(f"{H}/txt/{j}/bc_smt_od2_{ymd}_{j}_{r}.txt"), get(f"{H}/txt/{j}/bc_smt_od1_{ymd}_{j}_{r}.txt"))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(8) as ex:
+        for (jcd, rno), od in ex.map(one, todo):
+            if od["3t"]: od["at"] = now.strftime("%H:%M"); cache[f"{jcd}_{rno}"] = od
     json.dump(cache, open(path, "w"))
     return cache
 

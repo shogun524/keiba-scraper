@@ -25,6 +25,6 @@ while [ $(( $(date +%s) - START )) -lt 20400 ]; do
   else
     tail -3 log.txt
   fi
-  sleep 120
+  sleep 20   # 直前情報が出たらすぐ拾えるように短く
 done
 gh workflow run boat_live.yml --ref boat -R "$GITHUB_REPOSITORY" || gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/boat_live.yml/dispatches" -f ref=boat
