@@ -16,6 +16,7 @@ NAME = {1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜�
 JST = dt.timezone(dt.timedelta(hours=9))
 
 def program(day):
+    os.makedirs("live", exist_ok=True)
     p = f"raw/B/{day:%Y}/b{day:%y%m%d}.lzh"
     if not os.path.exists(p):
         url = f"https://www1.mbrace.or.jp/od2/B/{day:%Y%m}/b{day:%y%m%d}.lzh"
@@ -262,6 +263,7 @@ def write_racers(df, day, races, out):
 def deadlines_live(df, day, fetch):
     """公式サイトの締切予定時刻(番組表の時刻は当日ずれることがある。例: 12/6唐津は20分前後おそく変更)。
     場ごとに10分に1回、beforeinfo(1R)の「締切予定時刻」表を読む → {(jcd, rno): "HH:MM"}"""
+    os.makedirs("live", exist_ok=True)
     path = f"live/dl_{day:%Y%m%d}.json"
     cache = json.load(open(path)) if os.path.exists(path) else {}
     if fetch:
