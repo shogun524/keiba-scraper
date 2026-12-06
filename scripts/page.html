@@ -35,6 +35,8 @@
   .li .n b { font-size:.95rem; } .li .n small { display:block; color:var(--sub); font-size:.72rem; margin-top:2px; }
   .li .k { text-align:right; } .li .k small { display:block; color:var(--sub); font-size:.66rem; }
   .man { font-weight:800; } .man.hot { color:var(--red); }
+  .fly { display:inline-block; font-size:.66rem; font-weight:800; color:#B4471D; background:#FFF1E6; border:1px solid #F0B48F; border-radius:4px; padding:1px 5px; white-space:nowrap; }
+  .fly.f2 { color:#fff; background:#C9362F; border-color:#C9362F; } .fly.big { font-size:.82rem; padding:5px 9px; }
   .li .ar { color:#B4BAC4; }
   .datebar { display:flex; justify-content:center; align-items:center; gap:10px; margin:0 16px 12px; font-weight:800; }
   .grid { display:grid; grid-template-columns:repeat(4,1fr); margin:0 16px; border:1px solid var(--line); background:var(--line); gap:1px; }
@@ -194,10 +196,23 @@ function route(){ var h = location.hash.slice(1), q = {}; h.split('&').forEach(f
   if (q.t) S.tab = q.t;
   if (q.j) venue(+q.j, +(q.r || 0)); else if (h == 'list') listPage(); else if (h == 'results') resultsPage(); else topPage(); }
 function upcoming(){ var t = nowHM(); return D.races.filter(function(r){ return (r.dl||'') >= t; }).sort(function(a,b){ return a.dl < b.dl ? -1 : a.dl > b.dl ? 1 : a.j - b.j; }); }
+// 1号艇が飛びやすいかの目印(AIの数字だけで判定)。2025〜26年の約10.6万レースで確認:
+//   強(1号艇がAIの1位でない か 1着率35%未満)…全体の15%・1号艇の実際の1着率25%
+//   注意(1着率45%未満 か 2番手との差10ポイント以内 か 1着率÷2連対率0.65未満)…14%・40%
+//   それ以外…71%・65%
+function inFly(R){ var post = R.tri_post.length > 0, B = R.boats, k = post ? ['qw','q2'] : ['pw','p2'];
+  var b1 = B.filter(function(x){ return x.b == 1; })[0]; if (!b1 || b1[k[0]] == null) return 0;
+  var p1 = b1[k[0]], others = B.filter(function(x){ return x.b != 1; }).map(function(x){ return x[k[0]] || 0; }), s2 = Math.max.apply(null, others);
+  var conv = p1 / Math.max(1e-6, b1[k[1]] || p1);
+  if (s2 > p1 || p1 < 0.35) return 2;
+  if (p1 < 0.45 || p1 - s2 <= 0.10 || conv < 0.65) return 1;
+  return 0; }
+function flyTag(R, big){ var f = inFly(R); if (!f) return '';
+  return '<span class="fly' + (f == 2 ? ' f2' : '') + (big ? ' big' : '') + '">' + (f == 2 ? 'イン飛びやすい' : 'イン飛び注意') + '</span>'; }
 function fav(R){ var w = W(R); return R.boats.slice().sort(function(a,b){ return w[b.b]-w[a.b]; })[0]; }
 function card(R){ var g = grade(R), f = fav(R);
   return '<a class="sc" href="#j=' + R.j + '&r=' + R.r + '"><div class="h"><span class="gb ' + g[1] + '">' + g[0] + '</span><span class="v">' + R.v + '</span></div>'
-    + '<div class="b"><b>' + R.r + 'R ' + (R.dl||'') + '</b>' + (R.tri_post.length ? ' <span class="chip" style="padding:2px 5px;font-size:.66rem">展示後</span>' : '')
+    + '<div class="b"><b>' + R.r + 'R ' + (R.dl||'') + '</b>' + (R.tri_post.length ? ' <span class="chip" style="padding:2px 5px;font-size:.66rem">展示後</span>' : '') + (inFly(R) ? '<div style="margin-top:4px">' + flyTag(R) + '</div>' : '')
     + '<div class="m"><span>万舟率 <b class="man' + (R.man >= 0.2 ? ' hot' : '') + '">' + pct(R.man, 0) + '</b></span><span>中央値 <b>' + yen(R.q50) + '</b></span></div>'
     + '<div class="m"><span>AI本命 ' + sq(f.b) + '</span><b>' + pct(W(R)[f.b], 0) + '</b></div></div></a>'; }
 function row(R){ var f = fav(R);
@@ -225,7 +240,7 @@ function venue(j, r){
   var h = '<div class="vh"><select id="vsel" class="vsel">' + VS.map(function(v){ return '<option value="' + v.j + '"' + (v.j == R.j ? ' selected' : '') + '>' + v.v + '</option>'; }).join('') + '</select><span>' + md(D.date) + ' ' + dayName(R) + '</span></div>';
   h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + cupName(R) + '</div>';
   h += '<div class="rtabs">' + rs.map(function(x){ return '<a href="#j=' + j + '&r=' + x.r + '" class="' + (x.r == R.r ? 'on' : (x.dl||'') < t ? 'past' : '') + '">' + x.r + 'R</a>'; }).join('') + '</div>';
-  h += '<div class="rmeta"><span class="dl"><small>締切 </small>' + (R.dl||'-') + '</span><span class="chip">' + (R.cl||'') + '</span><span class="chip m">万舟率 ' + pct(R.man, 0) + '</span><span class="chip">中央値 ' + yen(R.q50) + '</span></div>';
+  h += '<div class="rmeta"><span class="dl"><small>締切 </small>' + (R.dl||'-') + '</span><span class="chip">' + (R.cl||'') + '</span><span class="chip m">万舟率 ' + pct(R.man, 0) + '</span><span class="chip">中央値 ' + yen(R.q50) + '</span>' + flyTag(R, true) + '</div>';
   var T = [['card','出走表'],['stk','ST・決まり手'],['ai','AI予想'],['ex','直前情報'],['odds','オッズ'],['tool','計算・おすすめ'],['res','結果']];
   h += '<div class="tabs">' + T.map(function(x){ return '<a data-tab="' + x[0] + '" class="' + (S.tab == x[0] ? 'on' : '') + '">' + x[1] + '</a>'; }).join('') + '</div>';
   h += '<div id="pane">' + pane(R) + '</div>';
@@ -334,6 +349,8 @@ function pAI(R){
       + '<td class="pc"><b>' + pct(x[k[0]]) + '</b><div class="bar"><i style="width:' + Math.round(x[k[0]]*100) + '%"></i></div>' + (d != null ? '<span class="dlt ' + (d >= 0 ? 'u' : 'd') + '">展示前から' + (d >= 0 ? '+' : '') + (d*100).toFixed(1) + '</span>' : '') + '</td>'
       + '<td><b>' + pct(Math.max(0, x[k[2]] - x[k[0]]), 0) + '</b></td><td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
   h += '</tbody></table>';
+  var fl = inFly(R);
+  if (fl) h += '<div class="box" style="border-color:' + (fl == 2 ? '#C9362F' : '#F0B48F') + ';background:' + (fl == 2 ? '#FDECEB' : '#FFF7EC') + '"><h3>' + (fl == 2 ? '⚠ イン飛びやすい' : '△ イン飛び注意') + '</h3><p class="note" style="padding:0">' + (fl == 2 ? 'AIで1号艇が本命でない、または1着率35%未満。過去(2025〜26年)の同じ条件で1号艇の1着は約25%。' : 'AIで1号艇の1着率45%未満、2番手との差が小さい、または2着止まりになりやすい形。過去の同じ条件で1号艇の1着は約40%(全体は55%)。') + '</p></div>';
   h += '<div class="box"><h3>このレース</h3><div class="kv"><span>万舟率(3連単1万円以上)</span><b class="man' + (R.man >= .2 ? ' hot' : '') + '">' + pct(R.man, 0) + '</b></div><div class="kv"><span>3連単配当の中央値</span><b>' + yen(R.q50) + '</b></div><div class="kv"><span>AI本命の1着率</span><b>' + pct(ord[0][k[0]]) + '</b></div></div>';
   h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。2-3着は2着か3着に来る確率(3連対率−1着率)。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
   return h; }
