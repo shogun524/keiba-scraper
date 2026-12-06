@@ -256,8 +256,12 @@ def write_racers(df, day, races, out):
                 if v and not any(l[0] == v[0] and l[2] == v[2] for l in last): last.append(v)
             last.sort(key=lambda l: (l[0], l[2]))
             sek = [l for l in last if l[0] >= start and l[1] == R["v"]]
-            O[str(tb)] = dict(nm=x["nm"], cls=x["cls"], br=x["br"], age=x["age"], wt=x["wt"], m6=st.get("m6"), y1=st.get("y1"),
+            wk_all = st.get("wk", {})
+            O.setdefault("_wk", {})
+            mine = {str(b2["b"]): wk_all.get(str(b2["b"])) for RR in races for b2 in RR["boats"] if b2.get("tb") == tb}
+            O[str(tb)] = dict(wk=mine, nm=x["nm"], cls=x["cls"], br=x["br"], age=x["age"], wt=x["wt"], m6=st.get("m6"), y1=st.get("y1"),
                               last=last[-10:], sek=sek, mo=MO.get(f"{R['j']}_{int(x['mno'])}") if x.get("mno") is not None else None)
+    O.pop("_wk", None)
     json.dump(O, open(f"{out}/racers.json", "w"), ensure_ascii=False, separators=(",", ":"))
 
 def deadlines_live(df, day, fetch):

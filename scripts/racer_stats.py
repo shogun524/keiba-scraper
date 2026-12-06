@@ -67,6 +67,14 @@ def main():
             for km in ("差し", "まくり", "まくり差し"):
                 o["k"][km] = round(((g2.finish == 1) & (g2.wk == km)).sum() / n, 3)
             o["k"]["n26"] = n
+    # 枠番別の直近10走(全国): 枠番ごとに、その枠で走った最後の10走
+    def row(a):
+        return [str(int(a.date)), NAME.get(int(a.jcd), ""), int(a.rno), None if pd.isna(a.course) else int(a.course),
+                None if pd.isna(a.st) else (("F" if a.st_f else "") + f"{a.st:.2f}"[1:]), None if pd.isna(a.st_rk) else int(a.st_rk),
+                a.fin_raw if pd.isna(a.finish) else int(a.finish), a.combo if isinstance(a.combo, str) else ""]
+    wl = r.sort_values(["d", "rno"]).groupby(["toban", "boat"]).tail(10)
+    for (tb, bt), g in wl.groupby(["toban", "boat"]):
+        out.setdefault(int(tb), {}).setdefault("wk", {})[int(bt)] = [row(a) for a in g.itertuples()]
     last = r.sort_values(["d", "rno"]).groupby("toban").tail(10)
     for tb, g in last.groupby("toban"):
         out.setdefault(int(tb), {})["last"] = [[str(int(a.date)), NAME.get(int(a.jcd), ""), int(a.rno), None if pd.isna(a.course) else int(a.course),

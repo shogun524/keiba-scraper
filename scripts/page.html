@@ -50,7 +50,7 @@
   .vh { background:#EBEEF2; display:flex; justify-content:space-between; align-items:center; padding:14px 16px; }
   .vh b { font-size:1.15rem; } .vsel { font-family:inherit; font-size:1.1rem; font-weight:800; border:0; background:transparent; padding:4px 0; } .vh span { background:#fff; border-radius:8px; padding:8px 14px; font-size:.9rem; border:1px solid var(--line); }
   .cup { display:flex; align-items:center; gap:10px; padding:12px 16px 4px; font-weight:800; font-size:1.02rem; }
-  .rtabs { display:flex; gap:8px; overflow-x:auto; padding:10px 16px; }
+  .rtabs { display:flex; gap:8px; overflow-x:auto; padding:12px 16px 10px; }
   .rtabs a { flex:0 0 auto; min-width:52px; text-align:center; padding:9px 6px; background:#EEF0F3; border:1px solid var(--line); border-radius:4px; font-weight:800; }
   .rtabs a.on { background:var(--ink); color:#fff; border-color:var(--ink); }
   .rtabs a.past { color:#AEB4BE; }
@@ -244,12 +244,14 @@ function venue(j, r){
   var rs = D.races.filter(function(x){ return x.j == j; }); if (!rs.length) { topPage(); return; }
   var t = nowHM(); if (!r) r = nearest(j);
   var R = race(j, r) || rs[0], g = grade(R), key = R.j + '_' + R.r;
-  if (S.key != key) { S.key = key; S.f = {1:[],2:[],3:[]}; S.aru = {}; S.sumc = null; S.heads = []; }
+  if (S.key != key) { S.key = key; S.f = {1:[],2:[],3:[]}; S.aru = {}; S.sumc = null; S.heads = []; S.wkSel = 1; }
   var VS = []; D.races.forEach(function(x){ if (!VS.some(function(v){ return v.j == x.j; })) VS.push({j:x.j, v:x.v}); });
   var h = '<div class="vh"><select id="vsel" class="vsel">' + VS.map(function(v){ return '<option value="' + v.j + '"' + (v.j == R.j ? ' selected' : '') + '>' + v.v + '</option>'; }).join('') + '</select><span>' + md(D.date) + ' ' + dayName(R) + '</span></div>';
   h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + cupName(R) + '</div>';
-  h += '<div class="rtabs">' + rs.map(function(x){ return '<a href="#j=' + j + '&r=' + x.r + '" class="' + (x.r == R.r ? 'on' : (x.dl||'') < t ? 'past' : '') + '">' + x.r + 'R</a>'; }).join('') + '</div>';
-  h += '<div class="rmeta"><span class="dl"><small>締切 </small>' + (R.dl||'-') + '</span><span class="chip">' + (R.cl||'') + '</span>' + (function(){ var M = manOf(R); return '<span class="chip m">万舟率 ' + pct(M.man, 0) + '</span><span class="chip">中央値 ' + yen(M.q50) + '</span><span style="font-size:.66rem;color:#888">' + M.src + '</span>'; })() + flyTag(R, true) + '</div>';
+  h += '<div class="rtabs">' + rs.map(function(x){ var f = inFly(x); return '<a href="#j=' + j + '&r=' + x.r + '" class="' + (x.r == R.r ? 'on' : (x.dl||'') < t ? 'past' : '') + '" style="position:relative">' + x.r + 'R' + (f ? '<span style="position:absolute;top:-6px;right:-4px;font-size:.58rem;padding:1px 3px;border-radius:3px;background:' + (f == 2 ? '#C9362F' : '#F59E0B') + ';color:#fff">飛</span>' : '') + '</a>'; }).join('') + '</div>';
+  h += '<div class="rmeta"><span class="dl"><small>締切 </small>' + (R.dl||'-') + '</span><span class="chip">' + (R.cl||'') + '</span>' + (function(){ var M = manOf(R); return '<span class="chip m">万舟率 ' + pct(M.man, 0) + '</span><span class="chip">中央値 ' + yen(M.q50) + '</span><span style="font-size:.66rem;color:#888">' + M.src + '</span>'; })() + '</div>';
+  var FL = inFly(R);
+  if (FL) h += '<div style="margin:8px 16px 0;padding:10px 12px;border-radius:8px;font-weight:800;font-size:.95rem;' + (FL == 2 ? 'background:#C9362F;color:#fff' : 'background:#FFE7D3;color:#9A3412;border:1px solid #F0B48F') + '">' + (FL == 2 ? '⚠ 1号艇が飛びやすいレース' : '△ 1号艇 飛び注意') + '<small style="display:block;font-weight:500;font-size:.75rem;margin-top:2px">' + (FL == 2 ? '過去の同じ条件で1号艇の1着は約25%(普段は55%)' : '過去の同じ条件で1号艇の1着は約40%(普段は55%)') + '</small></div>';
   var T = [['card','出走表'],['stk','ST・決まり手'],['ai','AI予想'],['ex','直前情報'],['odds','オッズ'],['tool','計算・おすすめ'],['res','結果']];
   h += '<div class="tabs">' + T.map(function(x){ return '<a data-tab="' + x[0] + '" class="' + (S.tab == x[0] ? 'on' : '') + '">' + x[1] + '</a>'; }).join('') + '</div>';
   h += '<div id="pane">' + pane(R) + '</div>';
@@ -331,7 +333,18 @@ function pStk(R){
   one.forEach(function(o){ var k = o.kc || {}; h += '<tr><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td class="rc"><b>' + o.x.nm + '</b><small>1コース' + (k.n || 0) + '走</small></td><td><b>' + pct(k['逃げ'], 0) + '</b></td><td>' + pct(k['差され'], 0) + '</td><td>' + pct(k['まくられ'], 0) + '</td><td>' + pct(k['まくられ差し'], 0) + '</td></tr>'; });
   h += '</tbody></table><table class="t" style="margin-top:10px"><colgroup><col style="width:30px"><col><col style="width:46px"><col style="width:46px"><col style="width:46px"><col style="width:56px"></colgroup><thead><tr><th>枠</th><th>2〜6コース</th><th>逃し</th><th>差し</th><th>まくり</th><th>まくり差し</th></tr></thead><tbody>';
   oth.forEach(function(o){ var k = o.kc || {}; h += '<tr><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td class="rc"><b>' + o.x.nm + '</b><small>' + o.c + 'コース' + (k.n || 0) + '走</small></td><td>' + (o.c == 2 ? pct(k['逃し'], 0) : '-') + '</td><td>' + pct(k['差し'], 0) + '</td><td>' + pct(k['まくり'], 0) + '</td><td>' + pct(k['まくり差し'], 0) + '</td></tr>'; });
-  h += '</tbody></table><p class="note">コースは、展示が終わったらスタ展の進入、それまでは枠番。平均ST・ST順位はそのコースで走ったときの値(ST順位は6艇の中で何番目に早かったかの平均、フライングは除く)。決まり手率は今回のコースで走った回数のうちの割合: 1コースは逃げて勝った・差された・まくられた・まくり差された、2〜6コースはその決まり手で勝った割合(逃しは2コースで1コースに逃げられて2着)。赤=平均STが一番早い、黄=2番目。</p>';
+  h += '</tbody></table>';
+  // 枠番別の直近10走(全国): 選手を選ぶと、今回と同じ枠番で走った最後の10走
+  var sel = S.wkSel || 1, xs = R.boats.filter(function(x){ return x.b == sel; })[0] || R.boats[0], rr = (RC[xs.tb] || {}).wk || {}, L = rr[String(xs.b)] || [];
+  h += '<h2 class="sec">枠番別 直近10走</h2><div class="pills">' + R.boats.map(function(x){ return '<a data-wksel="' + x.b + '" class="' + (x.b == sel ? 'on' : '') + '">' + x.b + ' ' + x.nm + '</a>'; }).join('') + '</div>';
+  if (!L.length) h += '<div class="empty">' + xs.b + '号艇で走った記録がありません(直近1年)</div>';
+  else { var LL = L.slice().reverse();
+    h += '<div class="og"><table class="t" style="min-width:' + (90 + LL.length * 78) + 'px"><thead><tr><th style="width:80px"></th>' + LL.map(function(l, i){ return '<th>' + (i + 1) + '走前</th>'; }).join('') + '</tr></thead><tbody>'
+      + '<tr><th>日付・場</th>' + LL.map(function(l){ return '<td><small>' + l[0].slice(4,6) + '/' + l[0].slice(6) + '</small>' + l[1] + '</td>'; }).join('') + '</tr>'
+      + '<tr><th>ST / ST順</th>' + LL.map(function(l){ return '<td>' + (l[4] || '-') + (l[5] ? ' <span class="hv ' + (l[5] == 1 ? 'h1' : l[5] == 2 ? 'h2' : '') + '">' + l[5] + '位</span>' : '') + '</td>'; }).join('') + '</tr>'
+      + '<tr><th>進入 / 着順</th>' + LL.map(function(l){ return '<td>' + (l[3] || '-') + 'コ ' + fin(l[6]) + '</td>'; }).join('') + '</tr>'
+      + '<tr><th>組番</th>' + LL.map(function(l){ return '<td style="white-space:nowrap">' + (l[7] || '').split('').map(function(b){ return sq(+b); }).join('') + '</td>'; }).join('') + '</tr></tbody></table></div>'; }
+  h += '<p class="note">コースは、展示が終わったらスタ展の進入、それまでは枠番。平均ST・ST順位はそのコースで走ったときの値(ST順位は6艇の中で何番目に早かったかの平均、フライングは除く)。決まり手率は今回のコースで走った回数のうちの割合: 1コースは逃げて勝った・差された・まくられた・まくり差された、2〜6コースはその決まり手で勝った割合(逃しは2コースで1コースに逃げられて2着)。赤=平均STが一番早い、黄=2番目。</p>';
   return h; }
 function pCard(R){
   if (!RC) { loadRacers(function(){ if (S.tab == 'card') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pCard(R); bind(R); } } }); }
@@ -493,6 +506,7 @@ function pTool(R){
   return h; }
 function bind(R){
   var P = document.getElementById('pane'), re = function(){ P.innerHTML = pane(R); bind(R); };
+  P.querySelectorAll('[data-wksel]').forEach(function(a){ a.onclick = function(){ S.wkSel = +a.dataset.wksel; re(); }; });
   P.querySelectorAll('[data-gcat]').forEach(function(a){ a.onclick = function(){ S.gcat = a.dataset.gcat; re(); }; });
   P.querySelectorAll('[data-per2]').forEach(function(a){ a.onclick = function(){ S.per = a.dataset.per2; re(); }; });
   P.querySelectorAll('[data-racer]').forEach(function(a){ a.onclick = function(){ openRacer(a.dataset.racer); }; });
