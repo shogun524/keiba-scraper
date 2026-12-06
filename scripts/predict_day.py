@@ -259,6 +259,34 @@ def write_racers(df, day, races, out):
                               last=last[-10:], sek=sek, mo=MO.get(f"{R['j']}_{int(x['mno'])}") if x.get("mno") is not None else None)
     json.dump(O, open(f"{out}/racers.json", "w"), ensure_ascii=False, separators=(",", ":"))
 
+def deadlines_live(df, day, fetch):
+    """公式サイトの締切予定時刻(番組表の時刻は当日ずれることがある。例: 12/6唐津は20分前後おそく変更)。
+    場ごとに10分に1回、beforeinfo(1R)の「締切予定時刻」表を読む → {(jcd, rno): "HH:MM"}"""
+    path = f"live/dl_{day:%Y%m%d}.json"
+    cache = json.load(open(path)) if os.path.exists(path) else {}
+    if fetch:
+        now = time.time(); ymd = f"{day:%Y%m%d}"
+        def one(j):
+            url = f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=1&jcd={j:02d}&hd={ymd}"
+            try:
+                t = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept-Language": "ja"}), timeout=20).read().decode("utf-8", "ignore")
+            except Exception:
+                return j, None
+            i = t.find("締切予定時刻")
+            if i < 0: return j, None
+            return j, re.findall(r"<td[^>]*>(\d{1,2}:\d{2})</td>", t[i:i + 4000])[:12]
+        todo = [int(j) for j in sorted(df["jcd_i"].unique()) if now - (cache.get(str(int(j))) or {}).get("ts", 0) > 600]
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(6) as ex:
+            for j, L in ex.map(one, todo):
+                if L: cache[str(j)] = {"ts": now, "dl": [x.zfill(5) for x in L]}
+                elif str(j) in cache: cache[str(j)]["ts"] = now - 300   # 失敗したら5分後にもう一度
+        json.dump(cache, open(path, "w"))
+    out = {}
+    for j, v in cache.items():
+        for i, x in enumerate(v.get("dl") or []): out[(int(j), i + 1)] = x
+    return out
+
 def predict(df, prefix, models, feats, base=None):
     for tg in ["win", "top2", "top3"]:
         m = models[tg]
@@ -292,6 +320,9 @@ def main():
     fetch = "--fetch" in sys.argv
     df = program(day)
     df["jcd_i"] = df["jcd"]
+    DL = deadlines_live(df, day, fetch)   # 当日の正しい締切時刻で上書き
+    if DL:
+        df["deadline"] = [DL.get((int(j), int(r)), d) for j, r, d in zip(df["jcd"], df["rno"], df["deadline"])]
     df = attach_snap(df)
     from features import add_grade
     HOLD0 = holding(day, fetch)
