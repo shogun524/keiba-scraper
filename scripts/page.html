@@ -350,12 +350,12 @@ function pCard(R){
   if (!RC) { loadRacers(function(){ if (S.tab == 'card') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pCard(R); bind(R); } } }); }
   var ns = 1; R.boats.forEach(function(x){ var r = RC && RC[x.tb]; if (r && r.sek) ns = Math.max(ns, r.sek.length); });
   var sw = Math.max(80, ns * 37 + 6);
-  var h = '<div class="og"><table class="t" style="min-width:' + (480 + sw) + 'px"><colgroup><col style="width:30px"><col style="width:110px"><col style="width:64px"><col style="width:40px"><col style="width:52px"><col style="width:52px"><col style="width:52px"><col style="width:' + sw + 'px"></colgroup><thead><tr><th>枠</th><th>レーサー</th><th>年齢/体重<br>支部</th><th>平均<br>ST</th><th>全国<br>勝率/2率</th><th>当地<br>勝率/2率</th><th>モーター<br>ボート</th><th>節間成績<br><small>コース/ST/着順</small></th></tr></thead><tbody>';
+  var h = '<div class="og"><table class="t" style="min-width:' + (538 + sw) + 'px"><colgroup><col style="width:30px"><col style="width:110px"><col style="width:64px"><col style="width:40px"><col style="width:52px"><col style="width:52px"><col style="width:52px"><col style="width:58px"><col style="width:' + sw + 'px"></colgroup><thead><tr><th>枠</th><th>レーサー</th><th>年齢/体重<br>支部</th><th>平均<br>ST</th><th>全国<br>勝率/2率</th><th>当地<br>勝率/2率</th><th>モーター<br>ボート</th><th>モーター指数<br>調子指数</th><th>節間成績<br><small>コース/ST/着順</small></th></tr></thead><tbody>';
   R.boats.forEach(function(x){ h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><a data-racer="' + x.tb + '"><b>' + x.nm + '</b></a><span class="cl ' + x.cls + '">' + x.cls + '</span></td>'
     + '<td>' + x.age + '歳 ' + n2(x.wt, 0) + 'kg<br><small>' + x.br + '</small></td><td>' + (x.st != null ? '.' + ('0' + Math.round(x.st*100)).slice(-2) : '-') + '</td>'
     + '<td>' + n2(x.nw) + '<br><small>' + n2(x.n2, 1) + '</small></td><td>' + n2(x.lw) + '<br><small>' + n2(x.l2, 1) + '</small></td>'
-    + '<td>' + n2(x.mo, 1) + '<br><small>' + n2(x.bo, 1) + '</small></td><td style="padding:4px 3px">' + sekHtml(x) + '</td></tr>'; });
-  return h + '</tbody></table></div><p class="note">表は横にスクロールできます。選手名を押すと、節間成績・コース別成績・決まり手・直近10走が出ます。節間成績の赤は1着。平均STは過去の成績から(フライングを除く)。モーター・ボートは2連対率(%)。</p>'; }
+    + '<td>' + n2(x.mo, 1) + '<br><small>' + n2(x.bo, 1) + '</small></td><td style="padding:2px">' + idxHtml(x.mi) + idxHtml(x.fi) + '</td><td style="padding:4px 3px">' + sekHtml(x) + '</td></tr>'; });
+  return h + '</tbody></table></div><p class="note">表は横にスクロールできます。選手名を押すと、節間成績・コース別成績・決まり手・直近10走が出ます。節間成績の赤は1着。平均STは過去の成績から(フライングを除く)。モーター・ボートは2連対率(%)。<br><b>モーター指数</b>: 乗っている選手の強さを除いた、モーターだけの成績。選手の力から見込まれる3着内率より何ポイント上か下か(このモーターの今の期の、前日までのレース)。<b>調子指数</b>: 選手の直近約20走から、モーターの分を除いた成績(見込みより何ポイント上か下か)。緑ほど良い、赤ほど悪い。どちらもAIに入っています。</p>'; }
 function maeHtml(R){ var mv = R.boats.filter(function(x){ return x.ec != null && x.ec != x.b; });
   if (!mv.length) return '';
   var ord = R.boats.filter(function(x){ return x.ec != null; }).sort(function(a,b){ return a.ec - b.ec; }).map(function(x){ return x.b; }).join('');
@@ -394,6 +394,8 @@ function pAI(R){
   h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。2-3着は2着か3着に来る確率(3連対率−1着率)。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
   return h; }
 // 数字の大きさで背景に色(0→白、mx以上→いちばん濃い)。c: r=赤 b=青 g=緑
+function idxHtml(v){ if (v == null) return '<div>-</div>'; var p = v * 100, a = Math.min(1, Math.abs(p) / 10) * .5;
+  return '<div style="background:rgba(' + (p >= 0 ? '30,150,90' : '226,55,55') + ',' + a.toFixed(2) + ');margin:1px 0;' + (Math.abs(p) >= 5 ? 'font-weight:700' : '') + '">' + (p >= 0 ? '+' : '') + p.toFixed(1) + '</div>'; }
 function hm(p, mx, c){ if (p == null || isNaN(p)) return ''; var a = Math.max(0, Math.min(1, p / mx)) * .55, C = {r:'226,55,55', b:'45,105,220', g:'30,150,90'}[c || 'r'];
   return ' style="background:rgba(' + C + ',' + a.toFixed(2) + ')' + (a > .4 ? ';font-weight:700' : '') + '"'; }
 function rk(vals, b){ var v = vals[b]; if (v == null) return ''; var s = Object.keys(vals).map(function(k){ return vals[k]; }).filter(function(x){ return x != null; }).sort(function(a,b){ return a-b; });

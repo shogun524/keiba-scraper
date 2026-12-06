@@ -33,6 +33,20 @@ def attach_snap(df):
     df["rc_final"] = rc.str.contains("優勝").astype(int); df["rc_sel"] = rc.str.contains("選抜|特選|準優|選出|ドリーム|特賞").astype(int)
     for c in ["nat_win", "nat_2r", "loc_win", "motor_2r", "boat_2r", "cls_n", "r_win", "r_top3", "r_st_v", "rb_win"]:
         df = in_race(df, c, asc=(c == "r_st_v"))
+    return attach_mi(df)
+
+def attach_mi(df):
+    """モーター指数・調子指数(snap/motor_index.json)。新モーターに替わった場(場の平均モーター2連率がほぼ0)は0から"""
+    try: S = json.load(open("snap/motor_index.json"))
+    except Exception: S = {"motor": {}, "racer": {}}
+    newm = df.groupby("jcd")["motor_2r"].transform("mean") < 5
+    m = [((S["motor"].get(str(int(j))) or {}).get(str(int(x))) if pd.notna(x) else None) for j, x in zip(df["jcd"], df["motor"])]
+    r = [S["racer"].get(str(int(t))) if pd.notna(t) else None for t in df["toban"]]
+    df["mi_top3"] = [v[0] if v else 0.0 for v in m]; df["mi_win"] = [v[1] if v else 0.0 for v in m]; df["mi_n"] = [v[2] if v else 0 for v in m]
+    df.loc[newm, ["mi_top3", "mi_win", "mi_n"]] = 0
+    df["fi_top3"] = [v[0] if v else 0.0 for v in r]; df["fi_win"] = [v[1] if v else 0.0 for v in r]; df["fi_n"] = [v[2] if v else 0 for v in r]
+    for c in ("mi_top3", "fi_top3"):
+        g = df.groupby(KEY)[c]; df[c + "_rk"] = g.rank(ascending=False, method="min"); df[c + "_dev"] = df[c] - g.transform("mean")
     return df
 
 def parse_official(t):
@@ -424,7 +438,7 @@ def main():
             f = lambda c, k=3: (None if pd.isna(r.get(c)) else round(float(r[c]), k))
             boats.append(dict(b=int(r["boat"]), nm=r["name"], cls=r["cls"], age=int(r["age"]), br=r["branch"], nw=f("nat_win", 2), lw=f("loc_win", 2),
                               n2=f("nat_2r", 1), l2=f("loc_2r", 1), wt=f("bweight", 1), mno=f("motor", 0), bno=f("boatno", 0), tb=int(r["toban"]),
-                              mo=f("motor_2r", 1), bo=f("boat_2r", 1), rbw=f("rb_win"), st=f("r_st_v", 2), wg=f("weight", 1), adj=f("adj", 1), ef=f("ex_f", 0),
+                              mo=f("motor_2r", 1), bo=f("boat_2r", 1), mi=f("mi_top3", 3), fi=f("fi_top3", 3), rbw=f("rb_win"), st=f("r_st_v", 2), wg=f("weight", 1), adj=f("adj", 1), ef=f("ex_f", 0),
                               pw=f("pre_win"), p2=f("pre_top2"), p3=f("pre_top3"), qw=f("post_win"), q2=f("post_top2"), q3=f("post_top3"),
                               tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
                               tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2))))

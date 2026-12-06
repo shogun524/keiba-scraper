@@ -110,3 +110,6 @@ PRE = ["boat", "jcd", "gr_n", "lady", "dist", "age", "bweight", "cls_n", "nat_wi
        "jb_win", "jb_top2", "jb_top3"] + [f"{c}_{s}" for c in ["nat_win", "nat_2r", "loc_win", "motor_2r", "boat_2r", "cls_n", "r_win", "r_top3", "r_st_v", "rb_win"] for s in ("rk", "dev")]
 POST_T = ["tenji", "tenji_rk", "tenji_dev", "ex_course", "ex_course_diff", "ex_st", "ex_st_rk", "ex_st_dev", "ex_f", "adj", "tilt", "w_diff"]
 POST_O = [f"{c}{s}" for c in ORI for s in ("", "_rk", "_dev")] + ["sum_dev", "sum_rk"]
+# 12/6夜: モーター指数(選手の強さを除いたモーターの成績)と調子指数(モーターの分を除いた選手の最近の成績)。scripts/motor_index.py
+MI = ["mi_win", "mi_top3", "mi_n", "fi_win", "fi_top3", "fi_n", "mi_top3_rk", "mi_top3_dev", "fi_top3_rk", "fi_top3_dev"]
+PRE = PRE + MI
