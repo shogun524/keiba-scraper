@@ -6,7 +6,7 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 def get(u):
     try: return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=15).read().decode("utf-8", "ignore")
     except Exception as e: return "ERR " + str(e)
-end = time.time() + 2700
+end = time.time() + 3000
 while time.time() < end:
     for j, r in R:
         o = get(f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r}&jcd={j:02d}&hd={ymd}")
