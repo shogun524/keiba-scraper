@@ -562,16 +562,19 @@ function pAI(R){
   var lp = S.lper || 'y1', PN = {y1:'直近1年', m6:'直近6か月', m3:'直近3か月'};
   var LD = (D.lead || {}), pick = function(sc){ var x = LD[sc] || {}; x = x[lp] || (x.all ? x : {}); return (x[lc] || {})[String(ld)]; }, LV = pick(String(R.j)), LZ = pick('0');
   h += '<h2 class="sec">先頭艇別連対率</h2><div class="pills">' + [['all','全て'],['ip','一般戦'],['lady','女子戦'],['G','SG/G1〜G3']].map(function(z){ return '<a data-lcat="' + z[0] + '" class="' + (lc == z[0] ? 'on' : '') + '">' + z[1] + '</a>'; }).join('') + '</div><div class="pills">' + ['y1','m6','m3'].map(function(z){ return '<a data-lper="' + z + '" class="' + (lp == z ? 'on' : '') + '">' + PN[z] + '</a>'; }).join('') + '</div>';
-  h += '<p class="note" style="padding-top:0">先頭(1着)の艇を選ぶと、そのときほかの艇が2着・3着に来る率。「AI」はこのレースの予想、「' + R.v + '」「全国」は' + PN[lp] + 'に' + ld + '号艇が1着だったレースの実際(上のボタンのランク・期間だけ)。色が濃いほど高い。</p>';
+  h += '<p class="note" style="padding-top:0">先頭(1着)の艇を選ぶと、そのときほかの艇が2着・3着に来る率。「AI」はこのレースの予想、「' + R.v + '」「全国」は' + PN[lp] + 'に' + ld + '号艇が1着だったレースの実際(上のボタンのランク・期間だけ)。列ごとに、いちばん高いところが赤、2番目がうすい赤。</p>';
   h += '<div class="og"><table class="t" style="min-width:420px"><colgroup><col style="width:28px"><col style="width:30px"><col><col style="width:46px"><col style="width:46px"><col style="width:46px"><col style="width:46px"><col style="width:48px"></colgroup><thead><tr><th rowspan="2">枠</th><th rowspan="2">先頭</th><th rowspan="2">レーサー</th><th colspan="2">AI(このレース)</th><th colspan="2">' + R.v + ' ' + (LV ? LV[0] + 'R' : '') + '</th><th>全国</th></tr><tr><th>2着</th><th>3着</th><th>2着</th><th>3着</th><th>2連対</th></tr></thead><tbody>';
-  B.forEach(function(x){
-    if (x.b == ld) { h += '<tr style="background:#E8EBF0"><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '" checked></td><td class="rc"><b>' + x.nm + '</b></td><td colspan="5"><small>先頭艇として選択中(AIの1着率 ' + pct(pl) + ')</small></td></tr>'; return; }
+  // 12/7: グラデーションをやめて、列ごとに1位=濃い色、2位=うすい色だけ(どこが高いか一目で)
+  var rowsL = B.map(function(x){ if (x.b == ld) return {x:x, me:true};
     var p2 = 0, p3 = 0; Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number); if (c[0] != ld) return; if (c[1] == x.b) p2 += J[k]; if (c[2] == x.b) p3 += J[k]; });
-    p2 /= (pl || 1); p3 /= (pl || 1);
-    var v2 = LV ? LV[1][x.b - 1] : null, v3 = LV ? LV[2][x.b - 1] : null, z2 = LZ ? LZ[1][x.b - 1] : null;
-    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '"></td><td class="rc"><b>' + x.nm + '</b></td>'
-      + '<td' + hm(p2, .45) + '><b>' + pct(p2, 0) + '</b></td><td' + hm(p3, .45) + '>' + pct(p3, 0) + '</td>'
-      + '<td' + hm(v2, .45, 'b') + '>' + pct(v2, 0) + '</td><td' + hm(v3, .45, 'b') + '>' + pct(v3, 0) + '</td><td' + hm(z2, .45, 'g') + '>' + pct(z2, 0) + '</td></tr>'; });
+    return {x:x, v:[p2 / (pl || 1), p3 / (pl || 1), LV ? LV[1][x.b - 1] : null, LV ? LV[2][x.b - 1] : null, LZ ? LZ[1][x.b - 1] : null]}; });
+  var rkL = [0,1,2,3,4].map(function(i){ return rowsL.filter(function(r){ return !r.me && r.v[i] != null; }).map(function(r){ return r.v[i]; }).sort(function(a, b){ return b - a; }); });
+  var cel = function(v, i, bold){ var r = rkL[i], st = '';
+    if (v != null && r.length) { if (v == r[0] && v > 0) st = ' style="background:#C9362F;color:#fff;font-weight:700"'; else if (r.length > 1 && v == r[1] && v > 0) st = ' style="background:#F6C9C6;font-weight:700"'; }
+    return '<td' + st + '>' + (bold && !st ? '<b>' + pct(v, 0) + '</b>' : pct(v, 0)) + '</td>'; };
+  rowsL.forEach(function(r){ var x = r.x;
+    if (r.me) { h += '<tr style="background:#E8EBF0"><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '" checked></td><td class="rc"><b>' + x.nm + '</b></td><td colspan="5"><small>先頭艇として選択中(AIの1着率 ' + pct(pl) + ')</small></td></tr>'; return; }
+    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '"></td><td class="rc"><b>' + x.nm + '</b></td>' + r.v.map(function(v, i){ return cel(v, i, i == 0); }).join('') + '</tr>'; });
   h += '</tbody></table></div>';
   h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。2-3着は2着か3着に来る確率(3連対率−1着率)。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
   return h; }
