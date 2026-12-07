@@ -18,13 +18,13 @@ while [ $(( $(date +%s) - START )) -lt 20400 ]; do
   D=$(python scripts/pick_day.py 2>/dev/null | tail -1)
   if [ "$H" -ge 0 ] && [ "$H" -lt 7 ] && [ "$H" != "00" ]; then sleep 600; continue; fi   # 深夜は休み
   if BOAT_SITE=site_repo/docs/boat python scripts/predict_day.py "$D" out_site --fetch > log.txt 2>&1; then
-    tail -1 log.txt
+    tail -1 log.txt; grep -h "^TIME" log.txt | tr '\n' ' '; echo
     mkdir -p site_repo/docs/boat && cp out_site/index.html out_site/data.json out_site/racers.json site_repo/docs/boat/ && cp out_site/data.json "site_repo/docs/boat/day_$D.json"
     ( cd site_repo && git add docs/boat && { git diff --cached --quiet || git commit -qm "ボート予測 $(TZ=Asia/Tokyo date '+%m-%d %H:%M')"; } \
       && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done )
   else
     tail -3 log.txt
   fi
-  sleep 20   # 直前情報が出たらすぐ拾えるように短く
+  sleep 3   # 12/7: 直前情報が出たらすぐ拾えるように、ほぼ続けて回す
 done
 gh workflow run boat_live.yml --ref boat -R "$GITHUB_REPOSITORY" || gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/boat_live.yml/dispatches" -f ref=boat

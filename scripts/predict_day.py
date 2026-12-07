@@ -262,6 +262,8 @@ def results_live(df, day, fetch):
     cache = json.load(open(path)) if os.path.exists(path) else {}
     if not fetch: return cache
     now = dt.datetime.now(JST); ymd = f"{day:%Y%m%d}"
+    tried = cache.pop("_tried", {}) if isinstance(cache.get("_tried"), dict) else {}
+    todo = []
     for (jcd, rno), g in df.groupby(["jcd_i", "rno"]):
         k = f"{int(jcd)}_{int(rno)}"
         if k in cache and cache[k].get("pay"): continue
@@ -269,12 +271,19 @@ def results_live(df, day, fetch):
         if not isinstance(dl, str): continue
         t = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
         if now < t + dt.timedelta(minutes=4): continue
-        j = f"{int(jcd):02d}"; r = f"{int(rno):02d}"
-        res = parse_rs(get(f"{H}/txt/{j}/bc_rs1_{ymd}_{j}_{r}.txt"), get(f"{H}/txt/{j}/bc_rs2_{ymd}_{j}_{r}.txt"))
-        if res: cache[k] = res
-        time.sleep(0.1)
+        if time.time() - tried.get(k, 0) < (60 if now < t + dt.timedelta(minutes=30) else 600): continue   # 12/7: 取れないレースを毎回取り直さない
+        todo.append((int(jcd), int(rno), k))
+    def one(x):
+        j = f"{x[0]:02d}"; r = f"{x[1]:02d}"
+        return x[2], parse_rs(get(f"{H}/txt/{j}/bc_rs1_{ymd}_{j}_{r}.txt"), get(f"{H}/txt/{j}/bc_rs2_{ymd}_{j}_{r}.txt"))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(8) as ex:
+        for k, res in ex.map(one, todo):
+            tried[k] = time.time()
+            if res: cache[k] = res
+    out = dict(cache); cache["_tried"] = tried
     json.dump(cache, open(path, "w"), ensure_ascii=False)
-    return cache
+    return out
 
 def write_racers(df, day, races, out):
     """選手ページ用 racers.json: その日の出走選手だけ。節間成績は 直近10走(前日まで) + 結果ページのデータ(day_*.json) + 今日の結果"""
@@ -380,23 +389,27 @@ def harville(p, n=10):
                 out.append((f"{a}-{c}-{d}", q))
     return sorted(out, key=lambda x: -x[1])[:n]
 
+_T0 = [time.time()]
+def tick(nm):
+    t = time.time(); print(f"TIME {nm} {t - _T0[0]:.1f}s", flush=True); _T0[0] = t
+
 def main():
     day = dt.date.fromisoformat(sys.argv[1]); out = sys.argv[2] if len(sys.argv) > 2 else "site/boat"
     fetch = "--fetch" in sys.argv
     df = program(day)
     df["jcd_i"] = df["jcd"]
-    DL = deadlines_live(df, day, fetch)   # 当日の正しい締切時刻で上書き
+    DL = deadlines_live(df, day, fetch); tick("締切")   # 当日の正しい締切時刻で上書き
     if DL:
         df["deadline"] = [DL.get((int(j), int(r)), d) for j, r, d in zip(df["jcd"], df["rno"], df["deadline"])]
     df = attach_snap(df)
     from features import add_grade
-    HOLD0 = holding(day, fetch)
+    HOLD0 = holding(day, fetch); tick("開催")
     add_grade(df, {j: v.get("gr") for j, v in HOLD0.items() if v.get("gr")})
     df["jcd"] = pd.Categorical(df["jcd_i"], categories=sorted(pd.read_csv("snap/jb.csv")["jcd"].unique()))
     M = lambda n: {tg: lgb.Booster(model_file=f"models/{n}_{tg}.txt") for tg in ["win", "top2", "top3"]}
     df = predict(df, "pre", M("pre"), PRE)
     df["jcd"] = df["jcd_i"]
-    df, at = bc_live(df, day, fetch)
+    df, at = bc_live(df, day, fetch); tick("展示")
     df = post_features(df)
     pick = {int(k): v for k, v in json.load(open("models/sum_pick.json")).items()}
     df = sum_theory(df, pick)
@@ -445,8 +458,8 @@ def main():
     rf["man"] = np.interp(lgb.Booster(model_file="models/manshu_cls.txt").predict(rf[RF]), cal["x"], cal["y"])
     rf["q50"] = np.exp(lgb.Booster(model_file="models/manshu_q50.txt").predict(rf[RF]))
     MAN = {(int(r.jcd), int(r.rno)): (round(float(r.man), 3), int(round(r.q50, -1))) for r in rf.itertuples()}
-    OD = odds_live(df, day, fetch)
-    HOLD = holding(day, fetch); RES = results_live(df, day, fetch)
+    OD = odds_live(df, day, fetch); tick("オッズ")
+    HOLD = holding(day, fetch); RES = results_live(df, day, fetch); tick("結果")
     races = []
     for (jcd, rno), g in df.sort_values(["jcd", "rno", "boat"]).groupby(["jcd", "rno"]):
         r0 = g.iloc[0]
@@ -468,7 +481,7 @@ def main():
                           ct=(HOLD.get(int(jcd)) or {}).get("title") or "", dy=(HOLD.get(int(jcd)) or {}).get("day") or "",
                           boats=boats, tri_pre=[[k, round(v, 4)] for k, v in harville(pw)], tri_post=[[k, round(v, 4)] for k, v in harville(qw)] if len(qw) == 6 else []))
     os.makedirs(out, exist_ok=True)
-    write_racers(df, day, races, out)
+    write_racers(df, day, races, out); tick("書き出し")
     try:   # 先頭艇別連対率(過去1年・場×ランク): 今日の場と全国だけ
         LA = json.load(open("snap/lead.json")); LEAD = {k: v for k, v in LA.items() if k == "0" or int(k) in {x["j"] for x in races}}
     except Exception: LEAD = {}
