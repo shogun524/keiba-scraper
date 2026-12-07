@@ -582,7 +582,11 @@ function hm(p, mx, c){ if (p == null || isNaN(p)) return ''; var a = Math.max(0,
   return ' style="background:rgba(' + C + ',' + a.toFixed(2) + ')' + (a > .4 ? ';font-weight:700' : '') + '"'; }
 function rk(vals, b){ var v = vals[b]; if (v == null) return ''; var s = Object.keys(vals).map(function(k){ return vals[k]; }).filter(function(x){ return x != null; }).sort(function(a,b){ return a-b; });
   return v == s[0] ? 'h1' : v == s[1] ? 'h2' : ''; }
-function pEx(R){ var A = slitAlerts(R).map(slitText).concat(sumAlerts(R).map(sumText)); return (A.length ? '<div class="box" style="margin-top:12px;border-left:4px solid #E0457B;line-height:1.7">' + A.map(function(x){ return '<div>' + x + '</div>'; }).join('') + '</div>' : '') + pEx0(R); }
+function sumPerf(R){ var B = R.boats.filter(function(x){ return x.ss != null || x.rtw != null || x.vtw != null; }); if (!B.length) return '';
+  var h = '<h2 class="sec">sumの成績(前付けレースは除く)</h2><table class="t"><thead><tr><th>艇</th><th>レーサー</th><th>sumの値</th><th>選手: sumの効き</th><th>選手: sum1位のとき1着</th><th>場×コース: sum1位のとき1着</th></tr></thead><tbody>';
+  R.boats.forEach(function(x){ h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td><td>' + (x.sv == null ? '-' : (x.sv > 0 ? '+' : '') + x.sv.toFixed(2)) + '</td><td' + (x.ss != null ? hm(x.ss - 1, .6, 'g') : '') + '>' + (x.ss == null ? '-' : '×' + x.ss.toFixed(2)) + '</td><td' + hm(x.rtw, .6, 'b') + '>' + pct(x.rtw, 0) + '</td><td' + hm(x.vtw, .6, 'b') + '>' + pct(x.vtw, 0) + '</td></tr>'; });
+  return h + '</tbody></table><p class="note">2025年〜前日までのレースで、前付け(展示で枠と違うコースに入った艇がいる)レースを除いて集計。<b>sumの効き</b>: その選手は、sumが良いとき(平均より0.1以上良い)と悪いときで、展示前AIの予想に比べて実際の1着が何倍違うか(1より大きいほど、sumが良いと来る選手)。<b>sum1位のとき1着</b>: その選手・その場のそのコースで、sumが6艇で1位だったときの実際の1着率。どれも展示後AIに入っています(2026年の確認で 対数損失 1.1485→1.1469、本命の1着率 58.2%→58.3%)。</p>'; }
+function pEx(R){ var A = slitAlerts(R).map(slitText).concat(sumAlerts(R).map(sumText)); return (A.length ? '<div class="box" style="margin-top:12px;border-left:4px solid #E0457B;line-height:1.7">' + A.map(function(x){ return '<div>' + x + '</div>'; }).join('') + '</div>' : '') + pEx0(R) + sumPerf(R); }
 function pEx0(R){
   var h = '<div class="seg"><a data-ex="pre" class="' + (S.ex == 'pre' ? 'on' : '') + '">直前情報</a><a data-ex="ori" class="' + (S.ex == 'ori' ? 'on' : '') + '">オリジナル展示</a></div>';
   if (!R.boats.some(function(x){ return x.tj != null; })) return h + '<div class="empty">展示が終わると出ます(締切の20分前ごろ)</div>';

@@ -422,16 +422,30 @@ def main():
         for tg in ["win", "top2", "top3"]: d2[f"_b_{tg}"] = pm[tg].predict(d2[PRE + POST_T], raw_score=True)
         f2 = json.load(open("models/post2_feats.json"))
         if "sum_sens" in f2:   # 選手ごとの「sumの効きやすさ」(前日までのデータ)
+            RC2 = ["sum_sens", "sum_sens2", "r_val", "r_val_n", "r_top_w"]
             try:
-                rs = pd.read_csv("snap/racer_sum.csv")[["toban", "sum_sens"]]
-                d2 = d2.drop(columns=[c for c in ["sum_sens"] if c in d2]).merge(rs, on="toban", how="left")
+                rs = pd.read_csv("snap/racer_sum.csv"); rs = rs[["toban"] + [c for c in RC2 if c in rs.columns]]
+                d2 = d2.drop(columns=[c for c in RC2 if c in d2]).merge(rs, on="toban", how="left")
             except OSError:
-                d2["sum_sens"] = np.nan
+                pass
+            for c in RC2:
+                if c not in d2: d2[c] = np.nan
             d2["sum_sens_x"] = np.log(d2["sum_sens"].fillna(1.0)) * (-d2["sum_dev"])
+            # 12/7: 前付けを除いて作った選手・場×コースの「sumの成績」
+            d2["sum_sens2_x"] = np.log(d2["sum_sens2"].fillna(1.0)) * (-d2["sum_dev"])
+            try:
+                vs = pd.read_csv("snap/venue_sum.csv")
+                d2["_vc"] = d2["jcd_i"].astype(int) * 10 + d2["ex_course"].where(d2["ex_course"].notna(), d2["boat"]).astype(int)
+                d2 = d2.drop(columns=[c for c in ["v_sens", "v_top_w"] if c in d2]).merge(vs, on="_vc", how="left")
+            except OSError:
+                d2["v_sens"] = np.nan; d2["v_top_w"] = np.nan
+            d2["v_sens_x"] = np.log(d2["v_sens"].fillna(1.0)) * (-d2["sum_dev"])
         for c in f2:
             if c not in d2: d2[c] = np.nan
         d2 = predict(d2, "post", M("post2"), f2, base=True)
-        df = df.merge(d2[KEY + ["boat", "post_win", "post_top2", "post_top3"]], on=KEY + ["boat"], how="left")
+        for c in ["sum_sens2", "r_top_w", "v_top_w"]:
+            if c not in d2: d2[c] = np.nan
+        df = df.merge(d2[KEY + ["boat", "post_win", "post_top2", "post_top3", "sum_sens2", "r_top_w", "v_top_w"]], on=KEY + ["boat"], how="left")
     else:
         for c in ["post_win", "post_top2", "post_top3"]: df[c] = np.nan
     # 12/7: 展開AI(どの艇がどの決まり手で1着か。scripts/kimarite_ai.py)。展示があれば展示後、なければ展示前のモデル
@@ -471,7 +485,7 @@ def main():
                               mo=f("motor_2r", 1), bo=f("boat_2r", 1), mi=f("mi_top3", 3), fi=f("fi_top3", 3), rbw=f("rb_win"), st=f("r_st_v", 2), wg=f("weight", 1), adj=f("adj", 1), ef=f("ex_f", 0),
                               pw=f("pre_win"), p2=f("pre_top2"), p3=f("pre_top3"), qw=f("post_win"), q2=f("post_top2"), q3=f("post_top3"),
                               tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
-                              tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2)), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))
+                              tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2)), ss=f("sum_sens2", 2), rtw=f("r_top_w", 3), vtw=f("v_top_w", 3), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))
         pw = {x["b"]: x["pw"] for x in boats}; qw = {x["b"]: x["qw"] for x in boats if x["qw"] is not None}
         races.append(dict(j=int(jcd), v=NAME[int(jcd)], r=int(rno), dl=r0.get("deadline"), cl=r0.get("race_class"), ti=r0.get("title"),
                           third=("まわり足" if pick.get(int(jcd)) == "turn" else "直線"), at=at.get(f"{jcd}_{rno}"),
