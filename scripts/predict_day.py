@@ -173,6 +173,18 @@ def odds_live(df, day, fetch):
     """締切60分前〜締切のレースだけ、BOATCASTからオッズを取る(締切後は最後に取った値を残す)"""
     path = f"live/odds_{day:%Y%m%d}.json"
     cache = json.load(open(path)) if os.path.exists(path) else {}
+    if not cache:   # 12/7: 常駐を起動し直しても、サイトに出しているオッズ(終わったレースも)を引き継ぐ
+        try:
+            site = os.environ.get("BOAT_SITE")
+            for cand in ([f"{site}/day_{day:%Y-%m-%d}.json", f"{site}/data.json"] if site else []):
+                if os.path.exists(cand):
+                    dd = json.load(open(cand))
+                    if dd.get("date") == f"{day:%Y-%m-%d}":
+                        for r in dd.get("races", []):
+                            if r.get("od"): cache[f"{r['j']}_{r['r']}"] = r["od"]
+                        break
+        except Exception:  # noqa: BLE001
+            pass
     if not fetch: return cache
     now = dt.datetime.now(JST); ymd = f"{day:%Y%m%d}"
     todo = []
@@ -180,14 +192,21 @@ def odds_live(df, day, fetch):
         dl = g["deadline"].iloc[0]
         if not isinstance(dl, str): continue
         t = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
+        k = f"{int(jcd)}_{int(rno)}"
         if t - dt.timedelta(minutes=60) <= now <= t + dt.timedelta(minutes=3): todo.append((int(jcd), int(rno)))
+        elif now > t + dt.timedelta(minutes=3) and not (cache.get(k) or {}).get("fin"):   # 終わったレースは確定オッズを1回取って残す
+            todo.append((int(jcd), int(rno)))
+    todo = todo[:60]
     def one(jr):
         j = f"{jr[0]:02d}"; r = f"{jr[1]:02d}"
         return jr, parse_odds(get(f"{H}/txt/{j}/bc_smt_od3_{ymd}_{j}_{r}.txt"), get(f"{H}/txt/{j}/bc_smt_od2_{ymd}_{j}_{r}.txt"), get(f"{H}/txt/{j}/bc_smt_od1_{ymd}_{j}_{r}.txt"))
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(8) as ex:
         for (jcd, rno), od in ex.map(one, todo):
-            if od["3t"]: od["at"] = now.strftime("%H:%M"); cache[f"{jcd}_{rno}"] = od
+            if od["3t"]:
+                od["at"] = now.strftime("%H:%M"); dl = df.loc[(df["jcd_i"] == jcd) & (df["rno"] == rno), "deadline"].iloc[0]
+                if isinstance(dl, str) and now > dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST) + dt.timedelta(minutes=3): od["fin"] = 1
+                cache[f"{jcd}_{rno}"] = od
     json.dump(cache, open(path, "w"))
     return cache
 
