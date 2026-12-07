@@ -363,6 +363,58 @@ function pSim(R){ var T = tenOf(R), B = T.B; S.sim = S.sim && S.sim.k == R.j + '
     h += '<tr><td>' + o.c + '</td><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td><input data-simst="' + o.x.b + '" type="number" step="0.01" min="-0.05" max="0.40" value="' + (st == null ? '' : (+st).toFixed(2)) + '" style="width:62px"></td><td><input data-simtj="' + o.x.b + '" type="number" step="0.01" min="6.3" max="7.3" value="' + (tj == null ? '' : (+tj).toFixed(2)) + '" style="width:62px"></td><td>' + pct(o.w, 0) + '</td><td' + (Math.abs(dd) >= .03 ? ' style="font-weight:700;color:' + (dd > 0 ? '#1E8E5A' : '#C9362F') + '"' : '') + '>' + pct(q[i], 0) + '</td></tr>'; });
   h += '</tbody></table><div class="box" style="margin-top:8px">シミュの決まり手: 逃げ' + pct(KM['逃げ'], 0) + '・差し' + pct(KM['差し'], 0) + '・まくり' + pct(KM['まくり'], 0) + '・まくり差し' + pct(KM['まくり差し'], 0) + ' <a class="btn ghost" data-simreset="1" style="margin-left:8px">元に戻す</a></div>';
   return h; }
+// 1マークの展開アニメーション: 上から見たコース。スタート→スリット→1マークの旋回→バックストレッチ。
+// シナリオ(誰がどの決まり手で1着)は展開タブの数字(AIの1着率×コース別の決まり手)の上位から。2・3着はAIの3連単確率から
+var ANIM = {raf:null};
+function scenOf(R){ var T = tenOf(R), L = [];
+  T.B.forEach(function(o){ ['逃げ','差し','まくり','まくり差し'].forEach(function(k){ var p = o.w * (o.K[k] || 0); if (p > 0.005) L.push({o:o, k:k, p:p}); }); });
+  L.sort(function(a, b){ return b.p - a.p; }); return {T:T, L:L.slice(0, 5)}; }
+function orderFor(R, w){ var J = joint(R), sc = {};
+  Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number); if (c[0] != w) return; sc[c[1]] = (sc[c[1]] || 0) + J[k] * 2; sc[c[2]] = (sc[c[2]] || 0) + J[k]; });
+  return R.boats.map(function(x){ return x.b; }).filter(function(b){ return b != w; }).sort(function(a, b){ return (sc[b] || 0) - (sc[a] || 0); }); }
+function pAnim(R){ var S0 = scenOf(R); if (!S0.L.length) return '';
+  var i = Math.min(S.scn || 0, S0.L.length - 1), sc = S0.L[i];
+  var h = '<h2 class="sec">1マークの展開(アニメーション)</h2><div class="pills">' + S0.L.map(function(z, j){ return '<a data-scn="' + j + '" class="' + (j == i ? 'on' : '') + '">' + z.o.x.b + '号艇 ' + z.k + ' ' + pct(z.p, 0) + '</a>'; }).join('') + '</div>';
+  h += '<div class="box" style="padding:6px"><canvas id="anim" width="680" height="440" style="width:100%;max-width:560px;display:block;margin:0 auto;background:#2a6fb0;border-radius:6px"></canvas>';
+  h += '<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><a class="btn ghost" data-replay="1" style="margin:0">もう一度</a><small id="animcap" style="color:#444"></small></div></div>';
+  h += '<p class="note">上から見たコース。左のスタートから右の1マーク(赤いブイ)を左回りに回り、上を左へ戻ります。スタートの位置は各艇のST(展示があれば展示のST)。シナリオのボタンは「誰がどの決まり手で1着になるか」の上位で、%はその確率(AIの1着率×その選手のコース別の決まり手の割合)。2・3着の並びはAIの3連単確率がいちばん高い順。動きはイメージで、実際の映像ではありません。</p>';
+  return h; }
+function runAnim(R){ var cv = document.getElementById('anim'); if (!cv) return; var S0 = scenOf(R); if (!S0.L.length) return;
+  var sc = S0.L[Math.min(S.scn || 0, S0.L.length - 1)], B = S0.T.B, w = sc.o.x.b, ord = [w].concat(orderFor(R, w)), rank = {}; ord.forEach(function(b, j){ rank[b] = j; });
+  var ctx = cv.getContext('2d'), W = cv.width, H = cv.height, MX = 560, MY = 170, SX = 130, COL = ['#fff','#111','#E8382E','#1F5FD1','#F2C200','#1E9E55'];
+  var cap = document.getElementById('animcap'); if (cap) cap.textContent = sc.o.c + 'コース' + w + '号艇' + sc.o.x.nm + 'の' + sc.k + '(' + pct(sc.p, 0) + ')  着順: ' + ord.slice(0, 3).join('-');
+  var stOf = function(o){ var v = o.x.es != null ? o.x.es : o.x.st; return v == null ? .15 : Math.max(-.02, Math.min(.35, v)); };
+  var ac = sc.o.c;
+  var P = B.map(function(o){ var lane = MY + 45 + (o.c - 1) * 32, b = o.x.b, att = (b == w), r = 26 + (o.c - 1) * 12;
+    if (sc.k == '逃げ') { if (o.c == 1) r = 20; }
+    else if (sc.k == '差し') { if (o.c == 1) r = 62; if (att) r = 20; }
+    else if (sc.k == 'まくり') { if (att) r = 24; else if (o.c < ac) r = 40 + (ac - o.c) * 18; }
+    else if (sc.k == 'まくり差し') { if (att) r = 30; else if (o.c < ac) r = 26 + (o.c - 1) * 10; if (o.c == ac - 1) r = 70; }
+    var x0 = SX - stOf(o) * 420, pts = [[x0 - 90, lane], [x0, lane]];
+    if (att && sc.k == 'まくり') { pts.push([MX - 230, lane]); pts.push([MX - 110, MY + r + 6]); }      // 内の艇の前を横切って絞る
+    else if (att && sc.k == 'まくり差し') { pts.push([MX - 210, lane]); pts.push([MX - 80, MY + r + 30]); }  // 内と外の間を割る
+    else { pts.push([MX - 200, lane]); pts.push([MX - 80, (lane + MY + r) / 2 + 6]); }
+    pts.push([MX - 25, MY + r]);
+    for (var t = 0; t <= 30; t++) { var a = Math.PI / 2 - Math.PI * t / 30; pts.push([MX + r * Math.cos(a), MY + r * Math.sin(a)]); }
+    pts.push([MX - 80, MY - r]); pts.push([60 + rank[b] * 62, MY - 18 - rank[b] * 6]);
+    var L = [0]; for (var k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+    return {o:o, pts:pts, L:L}; });
+  var DUR = 9000, T0 = performance.now();
+  P.forEach(function(p){ p.lag = stOf(p.o) * 1500; p.spd = p.L[p.L.length - 1] / (DUR - p.lag); });
+  var at = function(p, d){ var L = p.L, k = 1; if (d <= 0) return p.pts[0]; while (k < L.length && L[k] < d) k++; if (k >= L.length) return p.pts[p.pts.length - 1]; var f = (d - L[k - 1]) / (L[k] - L[k - 1] || 1); return [p.pts[k - 1][0] + (p.pts[k][0] - p.pts[k - 1][0]) * f, p.pts[k - 1][1] + (p.pts[k][1] - p.pts[k - 1][1]) * f]; };
+  if (ANIM.raf) cancelAnimationFrame(ANIM.raf);
+  var draw = function(now){ var t = Math.min(now - T0, DUR); ctx.fillStyle = '#2a6fb0'; ctx.fillRect(0, 0, W, H);
+    for (var y = 20; y < H; y += 26) { ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y + 6); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(SX, MY + 25); ctx.lineTo(SX, H - 10); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = '15px sans-serif'; ctx.fillText('スタートライン', SX - 50, H - 12); ctx.fillText('1マーク', MX - 26, MY - 90);
+    ctx.fillStyle = '#E8382E'; ctx.beginPath(); ctx.arc(MX, MY, 10, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1;
+    P.slice().sort(function(a, b){ return rank[b.o.x.b] - rank[a.o.x.b]; }).forEach(function(p){ var d = Math.max(0, (t - p.lag) * p.spd), q = at(p, d), q2 = at(p, d + 6), ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]);
+      ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 3; ctx.beginPath(); var tr = Math.max(0, d - 160); for (var s = tr; s <= d; s += 6) { var z = at(p, s); if (s == tr) ctx.moveTo(z[0], z[1]); else ctx.lineTo(z[0], z[1]); } ctx.stroke(); ctx.lineWidth = 1;
+      ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate(ang); ctx.fillStyle = COL[p.o.x.b - 1]; ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.moveTo(18, 0); ctx.quadraticCurveTo(4, -11, -14, -10); ctx.lineTo(-14, 10); ctx.quadraticCurveTo(4, 11, 18, 0); ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = p.o.x.b == 1 || p.o.x.b == 5 ? '#000' : '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(p.o.x.b, q[0], q[1] + 5); ctx.textAlign = 'left'; });
+    if (t >= DUR) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(W - 230, H - 52, 220, 40); ctx.fillStyle = '#fff'; ctx.font = 'bold 18px sans-serif'; ctx.fillText('1マーク後: ' + ord.slice(0, 3).join(' - '), W - 220, H - 25); }
+    if (now - T0 < DUR) ANIM.raf = requestAnimationFrame(draw); };
+  ANIM.raf = requestAnimationFrame(draw); }
 function pTen(R){
   if (!RC) { loadRacers(function(){ if (S.tab == 'ten') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pTen(R); bind(R); } } }); return '<div class="empty">読み込み中…</div>'; }
   var T = tenOf(R), B = T.B, KM = T.KM, txt = [], tags = [], nm = function(o){ return o.x.b + '号艇' + o.x.nm; };
@@ -405,7 +457,7 @@ function pTen(R){
   h += '<h2 class="sec">決まり手の見込み</h2><div class="box"><div style="display:flex;height:26px;border-radius:4px;overflow:hidden">' + ['逃げ','差し','まくり','まくり差し'].map(function(k){ return '<div style="width:' + (KM[k] * 100).toFixed(1) + '%;background:' + kc[k] + ';color:#fff;font-size:.72rem;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden">' + (KM[k] >= .1 ? k + ' ' + pct(KM[k], 0) : '') + '</div>'; }).join('') + '</div></div>';
   h += '<h2 class="sec">コースごとの勝ち方</h2><table class="t"><thead><tr><th>コース</th><th>レーサー</th><th>1着率</th><th>逃げ</th><th>差し</th><th>まくり</th><th>まくり差し</th></tr></thead><tbody>';
   B.forEach(function(o){ h += '<tr><td>' + o.c + '</td><td class="rc"><span class="wk w' + o.x.b + '" style="display:inline-block;width:18px;margin-right:4px">' + o.x.b + '</span><b>' + o.x.nm + '</b></td><td><b>' + pct(o.w, 0) + '</b></td>' + ['逃げ','差し','まくり','まくり差し'].map(function(k){ var v = (o.K[k] || 0) * o.w; return '<td' + hm(v, .35, k == '逃げ' ? 'b' : 'g') + '>' + (o.K[k] ? pct(v, 0) : '-') + '</td>'; }).join('') + '</tr>'; });
-  h += '</tbody></table><p class="note">' + (T.post ? '展示後AI' : '展示前AI') + 'の1着率を、各選手のそのコースの決まり手の割合(直近6か月、5走未満は全国のふつうの割合)で分けて、決まり手の見込みにしています。文章はその数字と、展示の進入・スタートタイミング、モーター指数から自動で作っています。<br><b>スリットアラート</b>: 2〜5コースの艇の展示タイムかスタート展示が、1つ内側の艇より0.10以上速いとき。2025〜26年の実際では、たとえば4コースで展示タイムが0.15秒以上速いと1着率24%(ふだん10%)、ほとんどが「まくり」。展示後AIにも、となり・その内側の艇との展示タイム・スタート・sum理論の差を入れています(2026年の確認で対数損失 1.1514→1.1485)。</p>' + pSim(R);
+  h += '</tbody></table><p class="note">' + (T.post ? '展示後AI' : '展示前AI') + 'の1着率を、各選手のそのコースの決まり手の割合(直近6か月、5走未満は全国のふつうの割合)で分けて、決まり手の見込みにしています。文章はその数字と、展示の進入・スタートタイミング、モーター指数から自動で作っています。<br><b>スリットアラート</b>: 2〜5コースの艇の展示タイムかスタート展示が、1つ内側の艇より0.10以上速いとき。2025〜26年の実際では、たとえば4コースで展示タイムが0.15秒以上速いと1着率24%(ふだん10%)、ほとんどが「まくり」。展示後AIにも、となり・その内側の艇との展示タイム・スタート・sum理論の差を入れています(2026年の確認で対数損失 1.1514→1.1485)。</p>' + pAnim(R) + pSim(R);
   return h; }
 function pStk(R){
   if (!RC) { loadRacers(function(){ if (S.tab == 'stk') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pStk(R); bind(R); } } }); return '<div class="empty">読み込み中…</div>'; }
@@ -626,6 +678,9 @@ function bind(R){
   P.querySelectorAll('[data-lcat]').forEach(function(a){ a.onclick = function(){ S.lcat = a.dataset.lcat; re(); }; });
   P.querySelectorAll('[data-simst]').forEach(function(a){ a.onchange = function(){ S.sim.st[+a.dataset.simst] = a.value === '' ? null : +a.value; re(); }; });
   P.querySelectorAll('[data-simtj]').forEach(function(a){ a.onchange = function(){ S.sim.tj[+a.dataset.simtj] = a.value === '' ? null : +a.value; re(); }; });
+  P.querySelectorAll('[data-scn]').forEach(function(a){ a.onclick = function(){ S.scn = +a.dataset.scn; re(); }; });
+  P.querySelectorAll('[data-replay]').forEach(function(a){ a.onclick = function(){ runAnim(R); }; });
+  if (S.tab == 'ten') setTimeout(function(){ runAnim(R); }, 50);
   P.querySelectorAll('[data-simreset]').forEach(function(a){ a.onclick = function(){ S.sim = null; re(); }; });
   P.querySelectorAll('[data-lper]').forEach(function(a){ a.onclick = function(){ S.lper = a.dataset.lper; re(); }; });
   P.querySelectorAll('[data-per2]').forEach(function(a){ a.onclick = function(){ S.per = a.dataset.per2; re(); }; });
