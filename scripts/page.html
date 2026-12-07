@@ -283,11 +283,11 @@ function resultsPage(){
   var c = document.getElementById('rtoday'); if (c) c.onclick = function(){ RD = null; resultsPage(); }; }
 function resultsPage0(){
   var VS = []; D.races.forEach(function(x){ if (VS.indexOf(x.j) < 0) VS.push(x.j); });
-  var h = '<h2 class="sec">レース結果(' + md(D.date) + ')</h2>', any = false;
+  var h = '<h2 class="sec">レース結果(' + md(D.date) + ')</h2><p class="note" style="padding-top:0">AI本命が ◎=1着 ・ <span style="color:#1F6FB2">○</span>=2着か3着</p>', any = false;
   VS.forEach(function(j){ var rs = D.races.filter(function(x){ return x.j == j && x.res; }); if (!rs.length) return; any = true; var g = grade(rs[0]);
     h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + rs[0].v + ' <small style="font-weight:400;color:#888">' + dayName(rs[0]) + '</small></div><div class="list">';
     rs.forEach(function(R){ var p = (R.res.pay || []).filter(function(x){ return x.bt == '3連単'; })[0], f = fav(R), win = R.res.order[0] ? R.res.order[0].b : null;
-      h += '<a class="li" style="grid-template-columns:40px 1fr 88px 40px 14px"' + (RD ? '' : ' href="#j=' + R.j + '&r=' + R.r + '&t=res"') + '><span class="t">' + R.r + 'R</span><span>' + (p ? cmb(p.c) : '-') + '</span><span class="k"><b style="' + (p && p.y >= 10000 ? 'color:var(--red)' : '') + '">' + (p ? p.y.toLocaleString() + '円' : '-') + '</b><small>' + (p && p.pop ? p.pop + '番人気' : '') + '</small></span><span class="k"><b>' + (win == f.b ? '◎' : '') + '</b><small>AI本命</small></span><span class="ar">›</span></a>'; });
+      h += '<a class="li" style="grid-template-columns:40px 1fr 88px 40px 14px"' + (RD ? '' : ' href="#j=' + R.j + '&r=' + R.r + '&t=res"') + '><span class="t">' + R.r + 'R</span><span>' + (p ? cmb(p.c) : '-') + '</span><span class="k"><b style="' + (p && p.y >= 10000 ? 'color:var(--red)' : '') + '">' + (p ? p.y.toLocaleString() + '円' : '-') + '</b><small>' + (p && p.pop ? p.pop + '番人気' : '') + '</small></span><span class="k"><b>' + (win == f.b ? '◎' : R.res.order.slice(0, 3).some(function(o){ return o && o.b == f.b; }) ? '<span style="color:#1F6FB2">○</span>' : '') + '</b><small>AI本命</small></span><span class="ar">›</span></a>'; });
     h += '</div>'; });
   h += any ? '<p class="note">赤は万舟(3連単1万円以上)。「◎」はAI本命が1着。</p>' : '<div class="empty">まだ結果の出たレースはありません</div>';
   h += '<button class="btn ghost" id="rprev">前日の結果を見る</button>' + (RD ? '<button class="btn ghost" id="rtoday">' + md(D.date) + 'に戻る</button>' : '');
