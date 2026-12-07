@@ -252,7 +252,7 @@ function venue(j, r){
   h += '<div class="rmeta"><span class="dl"><small>締切 </small>' + (R.dl||'-') + '</span><span class="chip">' + (R.cl||'') + '</span>' + (function(){ var M = manOf(R); return '<span class="chip m">万舟率 ' + pct(M.man, 0) + '</span><span class="chip">中央値 ' + yen(M.q50) + '</span><span style="font-size:.66rem;color:#888">' + M.src + '</span>'; })() + '</div>';
   var FL = inFly(R);
   if (FL) h += '<div style="margin:8px 16px 0;padding:10px 12px;border-radius:8px;font-weight:800;font-size:.95rem;' + (FL == 2 ? 'background:#C9362F;color:#fff' : 'background:#FFE7D3;color:#9A3412;border:1px solid #F0B48F') + '">' + (FL == 2 ? '⚠ 1号艇が飛びやすいレース' : '△ 1号艇 飛び注意') + '<small style="display:block;font-weight:500;font-size:.75rem;margin-top:2px">' + (FL == 2 ? '過去の同じ条件で1号艇の1着は約25%(普段は55%)' : '過去の同じ条件で1号艇の1着は約40%(普段は55%)') + '</small></div>';
-  var T = [['card','出走表'],['stk','ST・決まり手'],['ai','AI予想'],['ex','直前情報'],['odds','オッズ'],['tool','計算・おすすめ'],['res','結果']];
+  var T = [['card','出走表'],['stk','ST・決まり手'],['ai','AI予想'],['ten','展開'],['ex','直前情報'],['odds','オッズ'],['tool','計算・おすすめ'],['res','結果']];
   h += '<div class="tabs">' + T.map(function(x){ return '<a data-tab="' + x[0] + '" class="' + (S.tab == x[0] ? 'on' : '') + '">' + x[1] + '</a>'; }).join('') + '</div>';
   h += '<div id="pane">' + pane(R) + '</div>';
   document.getElementById('app').innerHTML = h;
@@ -261,7 +261,7 @@ function venue(j, r){
   var on = document.querySelector('.rtabs a.on'); if (on) on.scrollIntoView({inline:'center', block:'nearest'});
   bind(R);
 }
-function pane(R){ return S.tab == 'stk' ? pStk(R) : S.tab == 'card' ? pCard(R) : S.tab == 'ai' ? pAI(R) : S.tab == 'ex' ? pEx(R) : S.tab == 'odds' ? pOdds(R) : S.tab == 'res' ? pRes(R) : pTool(R); }
+function pane(R){ return S.tab == 'ten' ? pTen(R) : S.tab == 'stk' ? pStk(R) : S.tab == 'card' ? pCard(R) : S.tab == 'ai' ? pAI(R) : S.tab == 'ex' ? pEx(R) : S.tab == 'odds' ? pOdds(R) : S.tab == 'res' ? pRes(R) : pTool(R); }
 function cmb(c){ return c.split(/([-=])/).map(function(x){ return /^\d$/.test(x) ? sq(+x) : '<span style="margin:0 3px;color:#888">' + (x == '-' ? '−' : '＝') + '</span>'; }).join(''); }
 function pRes(R){
   var X = R.res; if (!X) return '<div class="empty">' + ((R.dl||'') < nowHM() ? '結果を取り込み中です(締切の数分後に出ます)' : 'レースが終わると出ます') + '</div>';
@@ -315,6 +315,60 @@ function openRacer(tb){ loadRacers(function(){ var r = RC[tb] || {}; var per = '
     sh.querySelectorAll('[data-per]').forEach(function(a){ a.onclick = function(){ per = a.dataset.per; draw(); }; }); };
   draw(); }); }
 // ST・決まり手タブ: 今回のコース(展示後はスタ展の進入、展示前は枠番)での平均ST・ST順位(レースのランク別)と、そのコースの決まり手率
+// 展開: AIの1着率 × 各選手のそのコースの決まり手率(直近6か月) × 展示(進入・スタート)から、どう決まりそうかを文章にする
+var KDEF = {2:{'差し':.6,'まくり':.3,'まくり差し':.1}, 3:{'まくり':.4,'まくり差し':.35,'差し':.25}, 4:{'まくり':.45,'差し':.3,'まくり差し':.25}, 5:{'まくり差し':.45,'差し':.3,'まくり':.25}, 6:{'まくり差し':.45,'差し':.3,'まくり':.25}};
+function tenOf(R){
+  var post = R.boats.some(function(x){ return x.qw != null; }), exd = R.boats.some(function(x){ return x.es != null || x.ec != null; });
+  var B = R.boats.map(function(x){ var c = x.ec != null ? x.ec : x.b, w = (post ? x.qw : x.pw) || 0, r = (RC && RC[x.tb]) || {}, kc = ((r.m6 || {}).kc || {})[c] || null;
+    var K = {}; if (c == 1) K['逃げ'] = 1; else { var d = KDEF[c] || KDEF[6], t = 0; ['差し','まくり','まくり差し'].forEach(function(k){ var v = kc && kc.n >= 5 ? (kc[k] || 0) : d[k]; K[k] = v; t += v; });
+      if (t <= 0) K = d, t = 1; Object.keys(K).forEach(function(k){ K[k] /= t; }); }
+    return {x:x, c:c, w:w, K:K, st:x.es != null ? x.es : x.st, kc:kc}; }).sort(function(a, b){ return a.c - b.c; });
+  var KM = {'逃げ':0,'差し':0,'まくり':0,'まくり差し':0}; B.forEach(function(o){ Object.keys(o.K).forEach(function(k){ KM[k] += o.w * o.K[k]; }); });
+  var tot = 0; Object.keys(KM).forEach(function(k){ tot += KM[k]; }); Object.keys(KM).forEach(function(k){ KM[k] /= (tot || 1); });
+  return {B:B, KM:KM, post:post, exd:exd}; }
+function pTen(R){
+  if (!RC) { loadRacers(function(){ if (S.tab == 'ten') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pTen(R); bind(R); } } }); return '<div class="empty">読み込み中…</div>'; }
+  var T = tenOf(R), B = T.B, KM = T.KM, txt = [], tags = [], nm = function(o){ return o.x.b + '号艇' + o.x.nm; };
+  var by = {}; B.forEach(function(o){ by[o.c] = o; });
+  // 進入
+  var mae = B.filter(function(o){ return o.c != o.x.b; });
+  if (!T.exd) txt.push('まだ展示前なので、進入は枠なり(1号艇が1コース…)と見ています。');
+  else if (mae.length) { txt.push('展示の進入は ' + B.map(function(o){ return o.x.b; }).join('') + '。' + mae.filter(function(o){ return o.c < o.x.b; }).map(function(o){ return nm(o) + 'が' + o.c + 'コースに入る前付け'; }).join('、') + '。本番もこの進入と見て予想しています。'); tags.push('前付け'); }
+  else txt.push('展示の進入は枠なり。');
+  // スタート
+  var ss = B.filter(function(o){ return o.st != null; }).sort(function(a, b){ return a.st - b.st; });
+  if (ss.length) { var f = ss[0], sl = ss.filter(function(o){ return o.st >= ss[0].st + .08; });
+    txt.push((T.exd ? 'スタート展示' : '平均スタート') + 'でいちばん速いのは' + f.c + 'コースの' + nm(f) + '(' + n2(f.st, 2).replace(/^0/, '') + ')。' + (sl.length ? sl.map(function(o){ return nm(o); }).join('・') + 'は遅れ気味。' : ''));
+    var c2 = by[2], c3 = by[3], c4 = by[4];
+    if (c2 && c3 && c2.st != null && c3.st != null) {
+      if (c2.st <= c3.st - .03) txt.push('2コースが3コースより速く、2コースが「壁」になって3コースはまくりにくい形。');
+      else if (c3.st <= c2.st - .05) { txt.push('3コースが2コースより速く、2コースが凹めば3コースからまくりが決まりやすい形。'); tags.push('まくり注意'); } }
+    if (c4 && c3 && c4.st != null && c3.st != null && c4.st <= c3.st - .05 && c4.st <= (c2 && c2.st != null ? c2.st : 9) - .03) { txt.push('4コース(カド)のスタートが速く、カドまくりに注意。'); tags.push('カドまくり'); } }
+  // イン
+  var o1 = by[1];
+  if (o1) { if (o1.w >= .6) { txt.push('1コース' + nm(o1) + 'のイン逃げが本線(1着率' + pct(o1.w, 0) + ')。'); tags.push('イン堅い'); }
+    else if (o1.w >= .45) txt.push('1コース' + nm(o1) + 'の逃げが中心(1着率' + pct(o1.w, 0) + ')だが、絶対ではない。');
+    else { txt.push('1コース' + nm(o1) + 'の1着率は' + pct(o1.w, 0) + 'と低め。イン逃げは信頼しきれない。'); tags.push('イン危険'); } }
+  // 攻め
+  var att = B.filter(function(o){ return o.c >= 2; }).sort(function(a, b){ return b.w - a.w; })[0];
+  if (att) { var k = Object.keys(att.K).sort(function(a, b){ return att.K[b] - att.K[a]; })[0];
+    txt.push('対抗は' + att.c + 'コースの' + nm(att) + '(1着率' + pct(att.w, 0) + ')。決めるなら「' + k + '」が多い選手' + (att.kc && att.kc.n >= 5 ? '(このコースの決まり手の' + pct(att.K[k], 0) + ')' : '') + '。');
+    if (k == '差し') tags.push('差し注意'); else if (att.w >= .2) tags.push('まくり注意'); }
+  // モーター
+  var mm = B.filter(function(o){ return o.x.mi != null; }).sort(function(a, b){ return b.x.mi - a.x.mi; });
+  if (mm.length && mm[0].x.mi >= .04) txt.push(nm(mm[0]) + 'はモーター指数 +' + (mm[0].x.mi * 100).toFixed(1) + '(選手の力を除いてもモーターが良い)。');
+  if (mm.length && mm[mm.length - 1].x.mi <= -.05) txt.push(nm(mm[mm.length - 1]) + 'はモーター指数 ' + (mm[mm.length - 1].x.mi * 100).toFixed(1) + '(モーターが弱い)。');
+  // 決まり手と本線
+  txt.push('決まり手の見込みは 逃げ' + pct(KM['逃げ'], 0) + '・差し' + pct(KM['差し'], 0) + '・まくり' + pct(KM['まくり'], 0) + '・まくり差し' + pct(KM['まくり差し'], 0) + '。');
+  var J = joint(R), top = Object.keys(J).sort(function(a, b){ return J[b] - J[a]; }).slice(0, 3);
+  if (top.length) txt.push('AIの本線は ' + top.map(function(k){ return k + '(' + pct(J[k], 1) + ')'; }).join('、') + '。');
+  var kc = {'逃げ':'#1F6FB2','差し':'#1E8E5A','まくり':'#C9362F','まくり差し':'#6A3FB0'}, tc = {'イン堅い':'#1F6FB2','イン危険':'#C9362F','まくり注意':'#C9362F','カドまくり':'#C9362F','差し注意':'#1E8E5A','前付け':'#A07000'};
+  var h = '<div class="box" style="margin-top:12px">' + tags.map(function(t){ return '<span class="tag" style="background:' + (tc[t] || '#777') + ';color:#fff;margin-right:3px">' + t + '</span>'; }).join('') + '<div style="margin-top:6px;line-height:1.75">' + txt.map(function(x){ return '<p style="margin:0 0 6px">' + x + '</p>'; }).join('') + '</div></div>';
+  h += '<h2 class="sec">決まり手の見込み</h2><div class="box"><div style="display:flex;height:26px;border-radius:4px;overflow:hidden">' + ['逃げ','差し','まくり','まくり差し'].map(function(k){ return '<div style="width:' + (KM[k] * 100).toFixed(1) + '%;background:' + kc[k] + ';color:#fff;font-size:.72rem;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden">' + (KM[k] >= .1 ? k + ' ' + pct(KM[k], 0) : '') + '</div>'; }).join('') + '</div></div>';
+  h += '<h2 class="sec">コースごとの勝ち方</h2><table class="t"><thead><tr><th>コース</th><th>レーサー</th><th>1着率</th><th>逃げ</th><th>差し</th><th>まくり</th><th>まくり差し</th></tr></thead><tbody>';
+  B.forEach(function(o){ h += '<tr><td>' + o.c + '</td><td class="rc"><span class="wk w' + o.x.b + '" style="display:inline-block;width:18px;margin-right:4px">' + o.x.b + '</span><b>' + o.x.nm + '</b></td><td><b>' + pct(o.w, 0) + '</b></td>' + ['逃げ','差し','まくり','まくり差し'].map(function(k){ var v = (o.K[k] || 0) * o.w; return '<td' + hm(v, .35, k == '逃げ' ? 'b' : 'g') + '>' + (o.K[k] ? pct(v, 0) : '-') + '</td>'; }).join('') + '</tr>'; });
+  h += '</tbody></table><p class="note">' + (T.post ? '展示後AI' : '展示前AI') + 'の1着率を、各選手のそのコースの決まり手の割合(直近6か月、5走未満は全国のふつうの割合)で分けて、決まり手の見込みにしています。文章はその数字と、展示の進入・スタートタイミング、モーター指数から自動で作っています。</p>';
+  return h; }
 function pStk(R){
   if (!RC) { loadRacers(function(){ if (S.tab == 'stk') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pStk(R); bind(R); } } }); return '<div class="empty">読み込み中…</div>'; }
   var per = S.per || 'm6', cat = S.gcat || 'all', crs = function(x){ return x.ec != null ? x.ec : x.b; };
