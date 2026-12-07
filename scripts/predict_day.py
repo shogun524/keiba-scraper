@@ -97,19 +97,26 @@ def bc_live(df, day, fetch):
                 if now < t - dt.timedelta(minutes=50) or now > t + dt.timedelta(minutes=30) and k in cache: continue
             todo.append((int(jcd), int(rno)))
         ymd = f"{day:%Y%m%d}"
-        dlm = {}
+        dlm = {}; nbm = {}
         for (jcd, rno), g in df.groupby(["jcd", "rno"]):
-            dl = g["deadline"].iloc[0]
+            dl = g["deadline"].iloc[0]; nbm[(int(jcd), int(rno))] = int(g["boat"].nunique())
             if isinstance(dl, str): dlm[(int(jcd), int(rno))] = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
+        ntj = lambda T: sum(1 for kk, v in (T or {}).items() if kk != "_off" and isinstance(v, dict) and v.get("tenji"))
         def one(jr):
-            jcd, rno = jr; j = f"{jcd:02d}"
+            jcd, rno = jr; j = f"{jcd:02d}"; nb = nbm.get(jr, 6)
             tkz = get(f"{H}/hp_txt/{j}/bc_j_tkz_{ymd}_{j}_{rno:02d}.txt")
             T = parse_tkz(tkz) if tkz else {}
-            if not (T and any(v.get("tenji") for v in T.values())):   # BOATCASTにまだ無ければ公式(2〜3分早い)。締切の30分前から
+            if ntj(T) < nb:   # BOATCASTにまだ無い・または途中(12/8: 5艇しか入っていないことがあった)なら公式も見る。締切の30分前から
                 t = dlm.get((jcd, rno))
                 if t is None or now >= t - dt.timedelta(minutes=30):
                     T2 = parse_official(get_official(jcd, rno, ymd))
-                    if T2: T = T2; T["_off"] = 1
+                    if ntj(T2) > ntj(T):
+                        if T:   # BOATCASTにある艇はそのまま、足りない艇だけ公式から
+                            for b, v in T2.items():
+                                if not (T.get(b) or {}).get("tenji"): T[b] = v
+                        else:
+                            T = T2
+                        T["_off"] = 1
             ori = get(f"{H}/txt/{j}/bc_oriten_{ymd}_{j}_{rno:02d}.txt") if T else ""
             return jr, T, ori
         from concurrent.futures import ThreadPoolExecutor
@@ -117,8 +124,11 @@ def bc_live(df, day, fetch):
             for (jcd, rno), T, ori in ex.map(one, todo):
                 O = parse_ori(ori) if ori else {}
                 off = bool(T.pop("_off", 0)) if T else False   # 公式から取ったときは、BOATCASTに出るまで取り直す
+                nb = nbm.get((jcd, rno), 6); old = cache.get(f"{jcd}_{rno}") or {}
+                if ntj(T) < ntj(old.get("tkz")): T = old["tkz"]   # 前より欠けた取り方なら前のを使う
                 if T and any(v.get("tenji") for v in T.values()):
-                    cache[f"{jcd}_{rno}"] = {"tkz": T, "ori": O, "ori_done": (bool(O) or jcd in (3, 9)) and not off,
+                    full = ntj(T) >= nb and (len(O) >= nb or jcd in (3, 9))   # 全艇そろうまでは毎回取り直す
+                    cache[f"{jcd}_{rno}"] = {"tkz": T, "ori": O or old.get("ori") or {}, "ori_done": full and not off, "n": ntj(T),
                                              "at": (cache.get(f"{jcd}_{rno}") or {}).get("at") or now.strftime("%H:%M"), "src": "公式" if off else "BC"}
         json.dump(cache, open(path, "w"), ensure_ascii=False)
     rows = []
