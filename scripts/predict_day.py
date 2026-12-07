@@ -194,9 +194,8 @@ def odds_live(df, day, fetch):
         t = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
         k = f"{int(jcd)}_{int(rno)}"
         if t - dt.timedelta(minutes=60) <= now <= t + dt.timedelta(minutes=3): todo.append((int(jcd), int(rno)))
-        elif now > t + dt.timedelta(minutes=3) and not (cache.get(k) or {}).get("fin"):   # 終わったレースは確定オッズを1回取って残す
-            todo.append((int(jcd), int(rno)))
-    todo = todo[:60]
+        elif t + dt.timedelta(minutes=3) < now <= t + dt.timedelta(minutes=12) and not (cache.get(k) or {}).get("fin"):
+            todo.append((int(jcd), int(rno)))   # 締切直後の確定オッズ(BOATCASTはレースが終わるとオッズのファイルを空にするので、それまでに)
     def one(jr):
         j = f"{jr[0]:02d}"; r = f"{jr[1]:02d}"
         return jr, parse_odds(get(f"{H}/txt/{j}/bc_smt_od3_{ymd}_{j}_{r}.txt"), get(f"{H}/txt/{j}/bc_smt_od2_{ymd}_{j}_{r}.txt"), get(f"{H}/txt/{j}/bc_smt_od1_{ymd}_{j}_{r}.txt"))
