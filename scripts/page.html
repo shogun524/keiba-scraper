@@ -672,16 +672,20 @@ function pTool(R){
   var srt = function(a){ return a.slice().sort().join('-'); };
   if (S.tool == 'rec') {
     var bt = S.recBt, ord1 = /t$/.test(bt) || bt == 'tan', H = ord1 ? '頭' : '軸', w = W(R), J = joint(R);
-    h += btSel('recBt') + '<div class="sel2">合成の目安 <select id="cap">' + [1.5,2,2.5,3,4,5].map(function(c){ return '<option' + (S.recCap == c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select> 倍以上 ・ 最大20点</div>';
-    h += '<p class="note" style="padding-top:0">' + H + 'にする艇を選ぶと、その艇' + (ord1 ? 'が1着' : 'を含む') + 'の目を、AIの当たる率が高い順に、合成オッズが目安を切らないところまで自動で入れます(何艇選んでもOK)。</p>';
+    S.recCov = S.recCov || .7; S.recMax = S.recMax || 6;
+    h += btSel('recBt') + '<div class="sel2">' + H + 'が来たとき当たる見込み <select id="rcov">' + [.5,.6,.7,.8].map(function(c){ return '<option value="' + c + '"' + (S.recCov == c ? ' selected' : '') + '>' + Math.round(c * 100) + '%</option>'; }).join('') + '</select> ・ 1艇あたり最大 <select id="rmax">' + [3,4,6,8].map(function(c){ return '<option' + (S.recMax == c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select> 点</div>';
+    h += '<p class="note" style="padding-top:0">' + H + 'にする艇を選ぶと、その艇' + (ord1 ? 'が1着' : 'を含む') + 'の目を、AIの当たる率が高い順に、「その艇が来たとき当たる見込み」が目安に届くまで(1艇あたり最大の点数まで)入れます。12/7に直しました: 前は合成オッズで決めていたので、人気薄の艇を選ぶとほぼ全部の目が入り、1号艇はオッズが低くて2〜3点しか入りませんでした。2026年の約5万レースで、見込み70%・最大6点なら、1号艇が頭のとき平均5点で1号艇が1着のレースの59%を的中、2〜6号艇が頭のとき平均4点で47%を的中(回収はどの決め方でも75〜83%でほぼ同じ)。</p>';
     S.heads = S.heads || [];
     R.boats.slice().sort(function(a,b){ return w[b.b]-w[a.b]; }).forEach(function(x){ var on = S.heads.indexOf(x.b) >= 0, p23 = 0;
       Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number); if (c[1] == x.b || c[2] == x.b) p23 += J[k]; });
       h += '<div class="fb two" style="grid-template-columns:1fr 64px 92px"><span class="nm">' + sq(x.b) + '<span>' + x.nm + '<small style="display:block">1着' + pct(w[x.b], 0) + ' ・ 2-3着' + pct(p23, 0) + '</small></span></span><span></span><button class="tg' + (on ? ' on' : '') + '" data-head="' + x.b + '">' + (on ? H + 'から外す' : H + 'にする') + '</button></div>'; });
     var P = probs(R, bt), hasH = function(k){ var c = k.split('-').map(Number); return ord1 ? S.heads.indexOf(c[0]) >= 0 : c.some(function(b){ return S.heads.indexOf(b) >= 0; }); };
-    var cand = Object.keys(P).filter(hasH).sort(function(a,b){ return P[b]-P[a]; }), tk = [], inv = 0;
-    cand.forEach(function(k){ if (tk.length >= 20) return; var o = oddsOf(R, bt, k);
-      if (o > 0) { if (1/(inv + 1/o) < S.recCap) return; inv += 1/o; tk.push(k); } else if (!R.od && tk.length < 8) tk.push(k); });
+    var tk = [];
+    S.heads.forEach(function(hb){ var mine = Object.keys(P).filter(function(k){ var c = k.split('-').map(Number); return ord1 ? c[0] == hb : c.indexOf(hb) >= 0; }).sort(function(a,b){ return P[b]-P[a]; }), tot = 0, cv = 0, n = 0;
+      mine.forEach(function(k){ tot += P[k]; });
+      mine.forEach(function(k){ if (n >= S.recMax || cv >= S.recCov * tot) return; if (tk.indexOf(k) < 0) tk.push(k); cv += P[k]; n++; }); });
+    tk.sort(function(a,b){ return P[b]-P[a]; });
+    if (R.od && tk.length) { var inv = 0; tk.forEach(function(k){ var o = oddsOf(R, bt, k); if (o > 0) inv += 1/o; }); if (inv > 0) h += '<p class="note" style="padding:4px 16px 0">この買い目の合成オッズ ' + (1/inv).toFixed(2) + '倍(' + tk.length + '点)' + (1/inv < 1.5 ? '<b style="color:#C9362F"> 低め</b>' : '') + '</p>'; }
     if (!S.heads.length) h += '<div class="empty">' + H + 'を選ぶと買い目が出ます</div>';
     else {
       S.heads.forEach(function(hb){ var mine = tk.filter(function(k){ var c = k.split('-').map(Number); return ord1 ? c[0] == hb : c.indexOf(hb) >= 0; }), cv = 0;
@@ -732,7 +736,8 @@ function bind(R){
   P.querySelectorAll('[data-obt]').forEach(function(a){ a.onclick = function(){ S.oddsBt = a.dataset.obt; re(); }; });
   P.querySelectorAll('[data-tool]').forEach(function(a){ a.onclick = function(){ S.tool = a.dataset.tool; re(); }; });
   P.querySelectorAll('[data-btsel]').forEach(function(a){ a.onchange = function(){ S[a.dataset.btsel] = a.value; re(); }; });
-  var cap = P.querySelector('#cap'); if (cap) cap.onchange = function(){ S.recCap = +cap.value; re(); };
+  var rc = P.querySelector('#rcov'); if (rc) rc.onchange = function(){ S.recCov = +rc.value; re(); };
+  var rm = P.querySelector('#rmax'); if (rm) rm.onchange = function(){ S.recMax = +rm.value; re(); };
   P.querySelectorAll('[data-f]').forEach(function(a){ a.onclick = function(){ var L = S.f[a.dataset.f], b = +a.dataset.b, i = L.indexOf(b); if (i >= 0) L.splice(i, 1); else L.push(b); re(); }; });
   P.querySelectorAll('[data-head]').forEach(function(a){ a.onclick = function(){ var b = +a.dataset.head; S.heads = S.heads || []; var i = S.heads.indexOf(b); if (i >= 0) S.heads.splice(i, 1); else S.heads.push(b); re(); }; });
   P.querySelectorAll('[data-aru]').forEach(function(a){ a.onclick = function(){ S.aru[+a.dataset.b] = a.dataset.aru; re(); }; });
