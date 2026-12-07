@@ -25,21 +25,21 @@
  },
  "post": {
   "races": 51949,
-  "logloss": 1.1605,
-  "top_hit": 0.5791,
+  "logloss": 1.1575,
+  "top_hit": 0.5801,
   "top_features": {
-   "rb_win_dev": 0.54,
-   "rb_win_rk": 0.2,
-   "r_win_dev": 0.027,
-   "rb_top2": 0.024,
-   "nat_win_dev": 0.023,
-   "tenji_dev": 0.021,
-   "jcd": 0.017,
-   "jb_win": 0.015,
-   "rb_win": 0.009,
+   "rb_win_dev": 0.607,
+   "rb_win_rk": 0.129,
+   "nat_win_dev": 0.024,
+   "jcd": 0.021,
+   "r_win_dev": 0.018,
+   "tenji_dev": 0.017,
+   "tj_in1": 0.015,
+   "rb_win": 0.014,
+   "rb_top2": 0.013,
+   "jb_top3": 0.009,
    "mi_top3_dev": 0.009,
-   "jb_top3": 0.008,
-   "tenji_rk": 0.007
+   "jb_win": 0.009
   }
  }
 }

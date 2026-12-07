@@ -30,6 +30,7 @@ def fit(tr, va, feats, target):
 
 def main():
     f = pd.read_parquet("data/feat.parquet")
+    from slit import add_slit; f = add_slit(f)   # 12/7: スリットアラート
     f = f[f["finish"].notna() | f["fin_raw"].notna()]
     f["year"] = f["date"].astype(str).str[:4].astype(int)
     f["jcd"] = f["jcd"].astype("category")

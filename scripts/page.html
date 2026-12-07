@@ -326,6 +326,43 @@ function tenOf(R){
   var KM = {'逃げ':0,'差し':0,'まくり':0,'まくり差し':0}; B.forEach(function(o){ Object.keys(o.K).forEach(function(k){ KM[k] += o.w * o.K[k]; }); });
   var tot = 0; Object.keys(KM).forEach(function(k){ tot += KM[k]; }); Object.keys(KM).forEach(function(k){ KM[k] /= (tot || 1); });
   return {B:B, KM:KM, post:post, exd:exd}; }
+// スリットアラート・展開シミュレーター: 2025〜26年の実際から作った表(D.slit)。コースごとに「1つ内側(1コースは2コース)とのスタート展示の差 × 展示タイムの差」で1着率・決まり手
+function slitCell(c, sd, td){ var S0 = D.slit; if (!S0 || !S0[c]) return null; var bn = S0.bins, bi = function(v){ if (v == null || isNaN(v)) return null; var i = 0; while (i < bn.length && v > bn[i] + 1e-9) i++; return i; };
+  var a = bi(sd), b = bi(td), A = S0[c]; if (a == null || b == null) return {n:A.all[0], w:A.all[1], base:A.all[1], k:null};
+  var t = A.t['' + a + b]; if (!t || t[0] < 50) return {n:A.all[0], w:A.all[1], base:A.all[1], k:null};
+  return {n:t[0], w:t[1], base:A.all[1], k:{'逃げ':t[2],'差し':t[3],'まくり':t[4],'まくり差し':t[5],'抜き':t[6]}}; }
+function slitDiffs(B, getSt, getTj){ var byc = {}; B.forEach(function(o){ byc[o.c] = o; });
+  return B.map(function(o){ var nb = o.c == 1 ? byc[2] : byc[o.c - 1], s1 = getSt(o), t1 = getTj(o), s2 = nb ? getSt(nb) : null, t2 = nb ? getTj(nb) : null;
+    return {o:o, sd:(s1 != null && s2 != null) ? s1 - s2 : null, td:(t1 != null && t2 != null) ? t1 - t2 : null}; }); }
+function slitAlerts(R){ var T = tenOf(R), out = [];
+  slitDiffs(T.B, function(o){ return o.x.es; }, function(o){ return o.x.tj; }).forEach(function(d){ if (d.o.c < 2 || d.o.c > 5) return;
+    var hitT = d.td != null && d.td <= -.10, hitS = d.sd != null && d.sd <= -.10; if (!hitT && !hitS) return;
+    out.push({o:d.o, td:d.td, sd:d.sd, cl:slitCell(d.o.c, d.sd, d.td)}); });
+  return out; }
+function slitText(a){ var nb = (a.o.c - 1) + 'コース', s = [];
+  if (a.td != null && a.td <= -.10) s.push('展示タイムが' + nb + 'より' + Math.abs(a.td).toFixed(2) + '秒速い');
+  if (a.sd != null && a.sd <= -.10) s.push('スタート展示が' + nb + 'より' + Math.abs(a.sd).toFixed(2) + '早い');
+  return '<b style="color:#C9362F">スリットアラート</b> ' + a.o.c + 'コース' + a.o.x.b + '号艇' + a.o.x.nm + ': ' + s.join('、') + '。' + (a.cl && a.cl.k ? '過去、' + a.o.c + 'コースでこの形なら1着' + pct(a.cl.w, 0) + '(ふだん' + pct(a.cl.base, 0) + ')、うち「まくり」' + pct(a.cl.k['まくり'], 0) + '・「まくり差し」' + pct(a.cl.k['まくり差し'], 0) + '(' + a.cl.n.toLocaleString() + 'レース)。' : ''); }
+function pSim(R){ var T = tenOf(R), B = T.B; S.sim = S.sim && S.sim.k == R.j + '_' + R.r ? S.sim : {k:R.j + '_' + R.r, st:{}, tj:{}};
+  var dst = function(o){ return o.x.es != null ? o.x.es : o.x.st; }, dtj = function(o){ return o.x.tj; };
+  var gst = function(o){ var v = S.sim.st[o.x.b]; return v != null ? v : dst(o); }, gtj = function(o){ var v = S.sim.tj[o.x.b]; return v != null ? v : dtj(o); };
+  var D0 = slitDiffs(B, dst, dtj), D1 = slitDiffs(B, gst, gtj), q = [], tot = 0;
+  B.forEach(function(o, i){ var a = slitCell(o.c, D0[i].sd, D0[i].td), b = slitCell(o.c, D1[i].sd, D1[i].td), r = (a && b && a.w > 0) ? b.w / a.w : 1; q[i] = o.w * r; tot += q[i]; });
+  q = q.map(function(v){ return v / (tot || 1); });
+  var KM = {'逃げ':0,'差し':0,'まくり':0,'まくり差し':0};
+  B.forEach(function(o, i){ var b = slitCell(o.c, D1[i].sd, D1[i].td), K = (b && b.k) ? b.k : o.K, t = 0; ['逃げ','差し','まくり','まくり差し'].forEach(function(k){ t += K[k] || 0; });
+    ['逃げ','差し','まくり','まくり差し'].forEach(function(k){ KM[k] += q[i] * (t > 0 ? (K[k] || 0) / t : 0); }); });
+  var h = '<h2 class="sec">展開シミュレーター</h2><p class="note" style="padding-top:0">各艇のスタート(ST)と展示タイムを変えると、スリットの形と1着率・決まり手がどう変わるかを見られます。数字は2025〜26年の実際のレース(コースごとに、1つ内側の艇とのSTの差・展示タイムの差で分けた1着率と決まり手)から。最初は展示の値で、AIの1着率と同じです。</p>';
+  h += '<div class="box"><svg viewBox="0 0 320 ' + (B.length * 26 + 20) + '" style="width:100%;max-width:520px">';
+  h += '<line x1="260" y1="0" x2="260" y2="' + (B.length * 26 + 10) + '" stroke="#C9362F" stroke-dasharray="3 3"/><text x="200" y="' + (B.length * 26 + 18) + '" font-size="9" fill="#C9362F">スリット(ST 0)</text>';
+  B.forEach(function(o, i){ var st = gst(o), x = st == null ? 180 : Math.max(110, 260 - st * 450), col = ['#fff','#000','#E8382E','#1F5FD1','#F2C200','#1E9E55'][o.x.b - 1];
+    h += '<rect x="' + (x - 28) + '" y="' + (6 + i * 26) + '" width="28" height="18" rx="4" fill="' + col + '" stroke="#333"/><text x="' + (x - 14) + '" y="' + (19 + i * 26) + '" font-size="11" text-anchor="middle" fill="' + (o.x.b == 1 || o.x.b == 5 ? '#000' : '#fff') + '">' + o.x.b + '</text><text x="' + (x - 34) + '" y="' + (19 + i * 26) + '" font-size="10" text-anchor="end" fill="#333">' + o.c + 'コース ' + (st == null ? '-' : n2(st, 2).replace(/^0/, '')) + '</text>'; });
+  h += '</svg></div>';
+  h += '<table class="t"><thead><tr><th>コース</th><th>艇</th><th>ST</th><th>展示タイム</th><th>AI</th><th>シミュ</th></tr></thead><tbody>';
+  B.forEach(function(o, i){ var st = gst(o), tj = gtj(o), dd = q[i] - o.w;
+    h += '<tr><td>' + o.c + '</td><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td><input data-simst="' + o.x.b + '" type="number" step="0.01" min="-0.05" max="0.40" value="' + (st == null ? '' : (+st).toFixed(2)) + '" style="width:62px"></td><td><input data-simtj="' + o.x.b + '" type="number" step="0.01" min="6.3" max="7.3" value="' + (tj == null ? '' : (+tj).toFixed(2)) + '" style="width:62px"></td><td>' + pct(o.w, 0) + '</td><td' + (Math.abs(dd) >= .03 ? ' style="font-weight:700;color:' + (dd > 0 ? '#1E8E5A' : '#C9362F') + '"' : '') + '>' + pct(q[i], 0) + '</td></tr>'; });
+  h += '</tbody></table><div class="box" style="margin-top:8px">シミュの決まり手: 逃げ' + pct(KM['逃げ'], 0) + '・差し' + pct(KM['差し'], 0) + '・まくり' + pct(KM['まくり'], 0) + '・まくり差し' + pct(KM['まくり差し'], 0) + ' <a class="btn ghost" data-simreset="1" style="margin-left:8px">元に戻す</a></div>';
+  return h; }
 function pTen(R){
   if (!RC) { loadRacers(function(){ if (S.tab == 'ten') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pTen(R); bind(R); } } }); return '<div class="empty">読み込み中…</div>'; }
   var T = tenOf(R), B = T.B, KM = T.KM, txt = [], tags = [], nm = function(o){ return o.x.b + '号艇' + o.x.nm; };
@@ -344,6 +381,7 @@ function pTen(R){
       if (c2.st <= c3.st - .03) txt.push('2コースが3コースより速く、2コースが「壁」になって3コースはまくりにくい形。');
       else if (c3.st <= c2.st - .05) { txt.push('3コースが2コースより速く、2コースが凹めば3コースからまくりが決まりやすい形。'); tags.push('まくり注意'); } }
     if (c4 && c3 && c4.st != null && c3.st != null && c4.st <= c3.st - .05 && c4.st <= (c2 && c2.st != null ? c2.st : 9) - .03) { txt.push('4コース(カド)のスタートが速く、カドまくりに注意。'); tags.push('カドまくり'); } }
+  slitAlerts(R).forEach(function(a){ txt.push(slitText(a)); if (tags.indexOf('スリットアラート') < 0) tags.push('スリットアラート'); });
   // イン
   var o1 = by[1];
   if (o1) { if (o1.w >= .6) { txt.push('1コース' + nm(o1) + 'のイン逃げが本線(1着率' + pct(o1.w, 0) + ')。'); tags.push('イン堅い'); }
@@ -362,12 +400,12 @@ function pTen(R){
   txt.push('決まり手の見込みは 逃げ' + pct(KM['逃げ'], 0) + '・差し' + pct(KM['差し'], 0) + '・まくり' + pct(KM['まくり'], 0) + '・まくり差し' + pct(KM['まくり差し'], 0) + '。');
   var J = joint(R), top = Object.keys(J).sort(function(a, b){ return J[b] - J[a]; }).slice(0, 3);
   if (top.length) txt.push('AIの本線は ' + top.map(function(k){ return k + '(' + pct(J[k], 1) + ')'; }).join('、') + '。');
-  var kc = {'逃げ':'#1F6FB2','差し':'#1E8E5A','まくり':'#C9362F','まくり差し':'#6A3FB0'}, tc = {'イン堅い':'#1F6FB2','イン危険':'#C9362F','まくり注意':'#C9362F','カドまくり':'#C9362F','差し注意':'#1E8E5A','前付け':'#A07000'};
+  var kc = {'逃げ':'#1F6FB2','差し':'#1E8E5A','まくり':'#C9362F','まくり差し':'#6A3FB0'}, tc = {'スリットアラート':'#E0457B','イン堅い':'#1F6FB2','イン危険':'#C9362F','まくり注意':'#C9362F','カドまくり':'#C9362F','差し注意':'#1E8E5A','前付け':'#A07000'};
   var h = '<div class="box" style="margin-top:12px">' + tags.map(function(t){ return '<span class="tag" style="background:' + (tc[t] || '#777') + ';color:#fff;margin-right:3px">' + t + '</span>'; }).join('') + '<div style="margin-top:6px;line-height:1.75">' + txt.map(function(x){ return '<p style="margin:0 0 6px">' + x + '</p>'; }).join('') + '</div></div>';
   h += '<h2 class="sec">決まり手の見込み</h2><div class="box"><div style="display:flex;height:26px;border-radius:4px;overflow:hidden">' + ['逃げ','差し','まくり','まくり差し'].map(function(k){ return '<div style="width:' + (KM[k] * 100).toFixed(1) + '%;background:' + kc[k] + ';color:#fff;font-size:.72rem;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden">' + (KM[k] >= .1 ? k + ' ' + pct(KM[k], 0) : '') + '</div>'; }).join('') + '</div></div>';
   h += '<h2 class="sec">コースごとの勝ち方</h2><table class="t"><thead><tr><th>コース</th><th>レーサー</th><th>1着率</th><th>逃げ</th><th>差し</th><th>まくり</th><th>まくり差し</th></tr></thead><tbody>';
   B.forEach(function(o){ h += '<tr><td>' + o.c + '</td><td class="rc"><span class="wk w' + o.x.b + '" style="display:inline-block;width:18px;margin-right:4px">' + o.x.b + '</span><b>' + o.x.nm + '</b></td><td><b>' + pct(o.w, 0) + '</b></td>' + ['逃げ','差し','まくり','まくり差し'].map(function(k){ var v = (o.K[k] || 0) * o.w; return '<td' + hm(v, .35, k == '逃げ' ? 'b' : 'g') + '>' + (o.K[k] ? pct(v, 0) : '-') + '</td>'; }).join('') + '</tr>'; });
-  h += '</tbody></table><p class="note">' + (T.post ? '展示後AI' : '展示前AI') + 'の1着率を、各選手のそのコースの決まり手の割合(直近6か月、5走未満は全国のふつうの割合)で分けて、決まり手の見込みにしています。文章はその数字と、展示の進入・スタートタイミング、モーター指数から自動で作っています。</p>';
+  h += '</tbody></table><p class="note">' + (T.post ? '展示後AI' : '展示前AI') + 'の1着率を、各選手のそのコースの決まり手の割合(直近6か月、5走未満は全国のふつうの割合)で分けて、決まり手の見込みにしています。文章はその数字と、展示の進入・スタートタイミング、モーター指数から自動で作っています。<br><b>スリットアラート</b>: 2〜5コースの艇の展示タイムかスタート展示が、1つ内側の艇より0.10以上速いとき。2025〜26年の実際では、たとえば4コースで展示タイムが0.15秒以上速いと1着率24%(ふだん10%)、ほとんどが「まくり」。展示後AIにも、となり・その内側の艇との展示タイム・スタート・sum理論の差を入れています(2026年の確認で対数損失 1.1514→1.1485)。</p>' + pSim(R);
   return h; }
 function pStk(R){
   if (!RC) { loadRacers(function(){ if (S.tab == 'stk') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pStk(R); bind(R); } } }); return '<div class="empty">読み込み中…</div>'; }
@@ -586,6 +624,9 @@ function bind(R){
   P.querySelectorAll('[data-wksel]').forEach(function(a){ a.onclick = function(){ S.wkSel = +a.dataset.wksel; re(); }; });
   P.querySelectorAll('[data-gcat]').forEach(function(a){ a.onclick = function(){ S.gcat = a.dataset.gcat; re(); }; });
   P.querySelectorAll('[data-lcat]').forEach(function(a){ a.onclick = function(){ S.lcat = a.dataset.lcat; re(); }; });
+  P.querySelectorAll('[data-simst]').forEach(function(a){ a.onchange = function(){ S.sim.st[+a.dataset.simst] = a.value === '' ? null : +a.value; re(); }; });
+  P.querySelectorAll('[data-simtj]').forEach(function(a){ a.onchange = function(){ S.sim.tj[+a.dataset.simtj] = a.value === '' ? null : +a.value; re(); }; });
+  P.querySelectorAll('[data-simreset]').forEach(function(a){ a.onclick = function(){ S.sim = null; re(); }; });
   P.querySelectorAll('[data-lper]').forEach(function(a){ a.onclick = function(){ S.lper = a.dataset.lper; re(); }; });
   P.querySelectorAll('[data-per2]').forEach(function(a){ a.onclick = function(){ S.per = a.dataset.per2; re(); }; });
   P.querySelectorAll('[data-racer]').forEach(function(a){ a.onclick = function(){ openRacer(a.dataset.racer); }; });

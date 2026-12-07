@@ -464,7 +464,9 @@ def main():
             print(out, "変化なし"); return
     except (OSError, ValueError, KeyError):
         pass
-    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races, lead=LEAD)
+    try: SLT = json.load(open("snap/slit_table.json"))   # 12/7: スリットアラート・展開シミュレーター用の過去の表
+    except Exception: SLT = None
+    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races, lead=LEAD, slit=SLT)
     json.dump(data, open(f"{out}/data.json", "w"), ensure_ascii=False)
     open(f"{out}/index.html", "w", encoding="utf-8").write(tpl.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False)))
     print(out, len(races), "races; 展示後あり", sum(1 for r in races if r["tri_post"]))

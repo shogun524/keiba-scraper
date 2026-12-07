@@ -14,6 +14,7 @@ def load():
     f = pd.read_parquet("data/feat.parquet")
     f = f[f["tenji"].notna() & f["ex_st"].notna() & (f["finish"].notna() | f["fin_raw"].notna())].copy()
     f = sum_theory(f, pick)
+    from slit import add_slit; f = add_slit(f)   # 12/7: スリットアラート(sumの値を使うので sum_theory の後)
     f["jcd"] = f["jcd"].astype("category")
     return f
 

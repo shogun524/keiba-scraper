@@ -103,7 +103,8 @@ def post_features(df, w=None):
     if "weight" in df:
         df["w_diff"] = df["weight"] - df["bweight"]
     df = sum_theory(df, w)
-    return df
+    from slit import add_slit   # 12/7: スリットアラート(となり・その内側の艇との展示タイム・スタート・sumの差)
+    return add_slit(df)
 
 PRE = ["boat", "jcd", "gr_n", "lady", "dist", "age", "bweight", "cls_n", "nat_win", "nat_2r", "loc_win", "loc_2r", "motor_2r", "boat_2r", "rc_final", "rc_sel",
        "r_n", "r_win", "r_top2", "r_top3", "r_st_v", "r_st_f", "rb_n", "rb_win", "rb_top2", "rb_top3", "rj_n", "rj_win", "rj_top3",
@@ -113,3 +114,6 @@ POST_O = [f"{c}{s}" for c in ORI for s in ("", "_rk", "_dev")] + ["sum_dev", "su
 # 12/6夜: モーター指数(選手の強さを除いたモーターの成績)と調子指数(モーターの分を除いた選手の最近の成績)。scripts/motor_index.py
 MI = ["mi_win", "mi_top3", "mi_n", "fi_win", "fi_top3", "fi_n", "mi_top3_rk", "mi_top3_dev", "fi_top3_rk", "fi_top3_dev"]
 PRE = PRE + MI
+# 12/7: スリットアラート。scripts/slit.py
+from slit import SLIT  # noqa: E402
+POST_T = POST_T + SLIT
