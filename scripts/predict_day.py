@@ -400,6 +400,7 @@ def main():
     df = post_features(df)
     pick = {int(k): v for k, v in json.load(open("models/sum_pick.json")).items()}
     df = sum_theory(df, pick)
+    from slit import add_slit; df = add_slit(df)   # 12/7: sumの値が決まってからスリット(となりとの差)を作り直す(学習と同じ順)
     df["jcd"] = pd.Categorical(df["jcd_i"], categories=sorted(pd.read_csv("snap/jb.csv")["jcd"].unique()))
     has = df.groupby(KEY)["tenji"].transform(lambda x: x.notna().sum() >= 5)
     d2 = df[has].copy()
@@ -420,6 +421,22 @@ def main():
         df = df.merge(d2[KEY + ["boat", "post_win", "post_top2", "post_top3"]], on=KEY + ["boat"], how="left")
     else:
         for c in ["post_win", "post_top2", "post_top3"]: df[c] = np.nan
+    # 12/7: 展開AI(どの艇がどの決まり手で1着か。scripts/kimarite_ai.py)。展示があれば展示後、なければ展示前のモデル
+    try:
+        KF = json.load(open("models/kim_feats.json")); KN = ["逃げ", "差し", "まくり", "まくり差し", "抜き"]
+        for c in KF["post"]:
+            if c not in df: df[c] = np.nan
+        kz = np.zeros((len(df), 5))
+        hp = df.groupby(KEY)["tenji"].transform(lambda x: x.notna().sum() >= 5).fillna(False).values.astype(bool)
+        for nm, sel in (("pre", ~hp), ("post", hp)):
+            if sel.sum():
+                kz[sel] = lgb.Booster(model_file=f"models/kim_{nm}.txt").predict(df.loc[sel, KF[nm]])[:, 1:]
+        kk = pd.DataFrame(kz, index=df.index, columns=KN)
+        kk = kk.div(kk.sum(1).groupby([df[k] for k in KEY]).transform("sum"), axis=0)
+        for c in KN: df["k_" + c] = kk[c].values
+    except Exception as e:  # noqa: BLE001
+        print("[WARN] 展開AI:", e)
+        for c in ["逃げ", "差し", "まくり", "まくり差し", "抜き"]: df["k_" + c] = np.nan
     df["jcd"] = df["jcd_i"]
     # 万舟率・3連単配当の中央値(展示前AIの1着率から。models/manshu_*)
     from manshu import race_feats, RF
@@ -441,7 +458,7 @@ def main():
                               mo=f("motor_2r", 1), bo=f("boat_2r", 1), mi=f("mi_top3", 3), fi=f("fi_top3", 3), rbw=f("rb_win"), st=f("r_st_v", 2), wg=f("weight", 1), adj=f("adj", 1), ef=f("ex_f", 0),
                               pw=f("pre_win"), p2=f("pre_top2"), p3=f("pre_top3"), qw=f("post_win"), q2=f("post_top2"), q3=f("post_top3"),
                               tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
-                              tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2))))
+                              tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2)), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))
         pw = {x["b"]: x["pw"] for x in boats}; qw = {x["b"]: x["qw"] for x in boats if x["qw"] is not None}
         races.append(dict(j=int(jcd), v=NAME[int(jcd)], r=int(rno), dl=r0.get("deadline"), cl=r0.get("race_class"), ti=r0.get("title"),
                           third=("まわり足" if pick.get(int(jcd)) == "turn" else "直線"), at=at.get(f"{jcd}_{rno}"),
