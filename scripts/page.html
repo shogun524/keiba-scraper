@@ -121,6 +121,7 @@
   .chk { width:22px; height:22px; accent-color:var(--blue); }
   .sel2 { margin:0 16px 10px; display:flex; gap:8px; align-items:center; font-size:.85rem; flex-wrap:wrap; }
   .sel2 select { font-family:inherit; font-size:.9rem; padding:6px 8px; border-radius:6px; border:1px solid var(--line); background:#fff; }
+.entb{margin:8px 16px 0;padding:8px 10px;border:1px solid #ddd;border-radius:8px;background:#fafafa;font-size:.8rem}.entb.on{border-color:#1F6FB2;background:#EEF5FC}.entb input{width:84px;font-size:1rem;padding:3px 6px;margin:0 6px;border:1px solid #bbb;border-radius:6px;letter-spacing:1px}.entb a{display:inline-block;margin-left:4px;padding:3px 8px;border:1px solid #ccc;border-radius:12px;background:#fff;font-size:.72rem;cursor:pointer}.entb small{display:block;color:#666;margin-top:4px;font-size:.7rem}
 </style>
 </head>
 <body>
@@ -149,10 +150,45 @@ function nearest(j){ var rs = D.races.filter(function(x){ return x.j == j; }), t
 // ---- AIの確率: 1着率(展示後があれば展示後)から、全券種の確率を Harville で
 function W(R, mode){ var m = mode || (R.tri_post.length ? 'post' : 'pre'), o = {};
   R.boats.forEach(function(x){ o[x.b] = m == 'post' && x.qw != null ? x.qw : x.pw; }); return o; }
+// ---- 進入を入れ直す(12/9)。入れた並び(1コースから順の艇番)で、AIの1着率・2連対率・3連対率に
+//   (場の新しいコースの率 ÷ 元のコースの率)^a をかけてレース内で合計を合わせ直す(元のコース: 展示後AIはスタ展の進入、展示前AIは枠)。
+//   2026年の「展示と本番で進入が違ったレース」で確認: 展示後 1着率の外れ具合 1.2563→1.2200(AIを丸ごと計算し直すと1.2233)、展示前 1.2733→1.2520
+var ENT = {}; try { ENT = JSON.parse(sessionStorage.getItem('boat-ent') || '{}'); } catch(e){}
+function entKey(R){ return D.date + '_' + R.j + '_' + R.r; }
+function exOrd(R){ var B = R.boats; if (!B.every(function(x){ return (x._o ? x._o.ec : x.ec) != null; })) return '';
+  return B.slice().sort(function(a,b){ return (a._o ? a._o.ec : a.ec) - (b._o ? b._o.ec : b.ec); }).map(function(x){ return x.b; }).join(''); }
+function entOk(R, e){ if (!e || e.length != R.boats.length) return false; var bs = R.boats.map(function(x){ return String(x.b); }).sort().join('');
+  return e.split('').sort().join('') == bs; }
+function applyEnt(R){
+  R.boats.forEach(function(x){ if (x._o) { ['pw','p2','p3','qw','q2','q3'].forEach(function(k){ x[k] = x._o[k]; }); } });
+  R._ent = '';
+  var e = ENT[entKey(R)], CR = (D.cr || {})[R.j], A = D.cra; if (!e || !CR || !A || !entOk(R, e)) return;
+  R._ent = e;
+  R.boats.forEach(function(x){ if (!x._o) x._o = {pw:x.pw, p2:x.p2, p3:x.p3, qw:x.qw, q2:x.q2, q3:x.q3, ec:x.ec}; });
+  var nc = {}; e.split('').forEach(function(b, i){ nc[+b] = i + 1; });
+  var lg = function(p){ p = Math.min(.999, Math.max(.001, p)); return Math.log(p / (1 - p)); };
+  [['pre', ['pw','p2','p3']], ['post', ['qw','q2','q3']]].forEach(function(M){ var a = A[M[0]], K = M[1];
+    if (R.boats.some(function(x){ return x[K[0]] == null; })) return;
+    K.forEach(function(k, t){ var v = {}, tot = 0;
+      R.boats.forEach(function(x){ var oc = M[0] == 'post' && x._o.ec != null ? x._o.ec : x.b, ro = (CR[oc-1] || [])[t], rn = (CR[nc[x.b]-1] || [])[t], p = x._o[k];
+        if (!ro || !rn) { v[x.b] = p; }
+        else if (t == 0) v[x.b] = p * Math.pow(rn / ro, a[t]);
+        else v[x.b] = 1 / (1 + Math.exp(-(lg(p) + a[t] * (lg(rn) - lg(ro)))));
+        tot += v[x.b]; });
+      R.boats.forEach(function(x){ x[k] = v[x.b] / tot * (t + 1); }); }); }); }
+function applyAll(){ (D.races || []).forEach(function(R){ if (ENT[entKey(R)] || R._ent) applyEnt(R); }); }
+function setEnt(R, e){ var k = entKey(R); if (e) ENT[k] = e; else delete ENT[k];
+  try { sessionStorage.setItem('boat-ent', JSON.stringify(ENT)); } catch(x){} applyEnt(R); }
+function entBar(R){ var ex = exOrd(R), cur = R._ent, base = ex || R.boats.map(function(x){ return x.b; }).join('');
+  var fm = function(o){ return o.slice(0, 3) + (o.length > 3 ? '/' + o.slice(3) : ''); };
+  return '<div class="entb' + (cur ? ' on' : '') + '"><div><b>進入</b> <input id="entIn" inputmode="numeric" maxlength="7" placeholder="' + fm(base) + '" value="' + (cur ? fm(cur) : '') + '">'
+    + '<a data-ent="' + R.boats.map(function(x){ return x.b; }).join('') + '">枠なり</a>' + (ex ? '<a data-ent="' + ex + '">スタ展どおり</a>' : '') + (cur ? '<a data-ent="">元に戻す</a>' : '') + '</div>'
+    + '<small>' + (cur ? '進入 <b>' + fm(cur).split('').join(' ') + '</b> でAIの数字を計算し直しています(おすすめ・3連単の確率・イン飛びも)。展開AI・スリットアラートはスタ展の進入のまま。'
+      : '本番の進入がスタ展と変わりそうなとき、1コースから順に艇番を入れる(例 ' + (R.boats.length == 6 ? '132/456' : '') + ')。いまは' + (ex ? 'スタ展の進入(' + fm(ex) + ')' : '枠なり') + 'で予想。') + '</small></div>'; }
 // 3連単の確率: 1着率だけのHarvilleから始めて、1着・2着・3着の各着順の確率が
 // AIの「1着率」「ちょうど2着(2連対率−1着率)」「ちょうど3着(3連対率−2連対率)」に合うように繰り返し合わせる(反復比例調整)
 var JC = {};
-function joint(R){ var post = R.tri_post.length > 0, key = R.j + '_' + R.r + (post ? 'p' : ''), m = [{}, {}, {}], J = {};
+function joint(R){ var post = R.tri_post.length > 0, key = R.j + '_' + R.r + (post ? 'p' : '') + (R._ent || ''), m = [{}, {}, {}], J = {};
   if (JC[key] && JC[key].u == D.updated) return JC[key].J;
   R.boats.forEach(function(x){ var w = post && x.qw != null ? x.qw : x.pw, t2 = post && x.q2 != null ? x.q2 : x.p2, t3 = post && x.q3 != null ? x.q3 : x.p3;
     m[0][x.b] = Math.max(1e-4, w); m[1][x.b] = Math.max(1e-4, (t2 || 0) - w); m[2][x.b] = Math.max(1e-4, (t3 || 0) - (t2 || 0)); });
@@ -250,6 +286,7 @@ function venue(j, r){
   h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + cupName(R) + '</div>';
   h += '<div class="rtabs">' + rs.map(function(x){ var f = inFly(x); return '<a href="#j=' + j + '&r=' + x.r + '" class="' + (x.r == R.r ? 'on' : (x.dl||'') < t ? 'past' : '') + '" style="position:relative">' + x.r + 'R' + (f ? '<span style="position:absolute;top:-6px;right:-4px;font-size:.58rem;padding:1px 3px;border-radius:3px;background:' + (f == 2 ? '#C9362F' : '#F59E0B') + ';color:#fff">飛</span>' : '') + '</a>'; }).join('') + '</div>';
   h += '<div class="rmeta"><span class="dl"><small>締切 </small>' + (R.dl||'-') + '</span><span class="chip">' + (R.cl||'') + '</span>' + (function(){ var M = manOf(R); return '<span class="chip m">万舟率 ' + pct(M.man, 0) + '</span><span class="chip">中央値 ' + yen(M.q50) + '</span><span style="font-size:.66rem;color:#888">' + M.src + '</span>'; })() + kimChip(R) + '</div>';
+  h += entBar(R);
   var FL = inFly(R);
   if (FL) h += '<div style="margin:8px 16px 0;padding:10px 12px;border-radius:8px;font-weight:800;font-size:.95rem;' + (FL == 2 ? 'background:#C9362F;color:#fff' : 'background:#FFE7D3;color:#9A3412;border:1px solid #F0B48F') + '">' + (FL == 2 ? '⚠ 1号艇が飛びやすいレース' : '△ 1号艇 飛び注意') + '<small style="display:block;font-weight:500;font-size:.75rem;margin-top:2px">' + (FL == 2 ? '過去の同じ条件で1号艇の1着は約25%(普段は55%)' : '過去の同じ条件で1号艇の1着は約40%(普段は55%)') + '</small></div>';
   var T = [['card','出走表'],['stk','ST・決まり手'],['ai','AI予想'],['ten','展開'],['ex','直前情報'],['odds','オッズ'],['tool','計算・おすすめ'],['res','結果']];
@@ -259,6 +296,10 @@ function venue(j, r){
   document.querySelectorAll('[data-tab]').forEach(function(a){ a.onclick = function(){ S.tab = a.dataset.tab; venue(j, R.r); }; });
   document.getElementById('vsel').onchange = function(){ var jj = +this.value; location.hash = 'j=' + jj + '&r=' + nearest(jj); };   // 場を選ぶと締切が一番近いレース
   var on = document.querySelector('.rtabs a.on'); if (on) on.scrollIntoView({inline:'center', block:'nearest'});
+  var ei = document.getElementById('entIn');
+  if (ei) ei.onchange = function(){ var v = this.value.replace(/[^1-6]/g, ''); if (v && !entOk(R, v)) { var sm = this.parentNode.parentNode.querySelector('small'); sm.innerHTML = '<b style="color:#C9362F">艇番を1コースから順に、重ならないように' + R.boats.length + 'つ入れてください(例 132456)</b>'; return; }
+    if (v == exOrd(R) || (!exOrd(R) && v == R.boats.map(function(x){ return x.b; }).join(''))) v = ''; setEnt(R, v); venue(j, R.r); };
+  document.querySelectorAll('[data-ent]').forEach(function(a){ a.onclick = function(){ var v = a.dataset.ent; if (v && (v == exOrd(R) || (!exOrd(R) && v == R.boats.map(function(x){ return x.b; }).join('')))) v = ''; setEnt(R, v); venue(j, R.r); }; });
   bind(R);
 }
 function pane(R){ return S.tab == 'ten' ? pTen(R) : S.tab == 'stk' ? pStk(R) : S.tab == 'card' ? pCard(R) : S.tab == 'ai' ? pAI(R) : S.tab == 'ex' ? pEx(R) : S.tab == 'odds' ? pOdds(R) : S.tab == 'res' ? pRes(R) : pTool(R); }
@@ -559,7 +600,7 @@ function pCard(R){
 function maeHtml(R){ var mv = R.boats.filter(function(x){ return x.ec != null && x.ec != x.b; });
   if (!mv.length) return '';
   var ord = R.boats.filter(function(x){ return x.ec != null; }).sort(function(a,b){ return a.ec - b.ec; }).map(function(x){ return x.b; }).join('');
-  return '<div class="box" style="border-color:#E8902A;background:#FFF7EC"><h3>⚠ 前付け・進入変化あり(スタ展 ' + ord.split('').join(' ') + ')</h3><p class="note" style="padding:0">展示後AIは、スタート展示どおりの進入で本番も走るとして予想しています(進入コース・前付けの有無もAIの材料)。展示前AIは枠なり想定です。過去、スタ展で枠なりでなかったレースのうち、本番もスタ展どおりの進入だったのは約64%。進入が読めないレースなので、点数は広めが無難です。</p></div>'; }
+  return '<div class="box" style="border-color:#E8902A;background:#FFF7EC"><h3>⚠ 前付け・進入変化あり(スタ展 ' + ord.split('').join(' ') + ')</h3><p class="note" style="padding:0">展示後AIは、スタート展示どおりの進入で本番も走るとして予想しています(進入コース・前付けの有無もAIの材料)。展示前AIは枠なり想定です。過去、スタ展で枠なりでなかったレースのうち、本番もスタ展どおりの進入だったのは約64%。進入が読めないレースなので、点数は広めが無難です。上の「進入」に本番の並びを入れると、その並びで計算し直します。</p></div>'; }
 function pAI(R){
   var has = R.tri_post.length > 0, m = S.ai || (has ? 'post' : 'pre'); if (m == 'post' && !has) m = 'pre';
   var h = '<div class="seg"><a data-ai="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI</a><a data-ai="post" class="' + (m == 'post' ? 'on' : '') + (has ? '' : ' dis') + '">展示後AI' + (has ? '' : '(展示後に)') + '</a></div>';
@@ -794,11 +835,11 @@ function openMemo(){
   document.getElementById('mclose').onclick = function(){ s.innerHTML = ''; };
   document.getElementById('mclear').onclick = function(){ MEMO = []; saveMemo(); s.innerHTML = ''; memoBtn(); route(); }; }
 window.addEventListener('hashchange', function(){ route(); window.scrollTo(0, 0); });
-route(); memoBtn();
+applyAll(); route(); memoBtn();
 // 最新のデータを読み直す(選んでいる組み合わせ・メモ・見ている場所はそのまま)。1分ごと自動 + 「↻ 更新」ボタン
 function reload(manual){ var b = document.getElementById('nUpd'); if (manual && b) b.style.opacity = .5;
   fetch('data.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){ if (b) b.style.opacity = 1;
-    var ch = d.updated != D.updated; D = d; RC = ch ? null : RC; showUpd();
+    var ch = d.updated != D.updated; D = d; applyAll(); RC = ch ? null : RC; showUpd();
     if ((ch || manual) && !document.getElementById('sheet').innerHTML) { var y = window.scrollY; route(); window.scrollTo(0, y); } }).catch(function(){ if (b) b.style.opacity = 1; }); }
 function showUpd(){ var e = document.getElementById('updAt'); if (e) e.textContent = (D.updated || '').split(' ').pop() + '時点'; }
 document.getElementById('nUpd').onclick = function(){ reload(true); };
