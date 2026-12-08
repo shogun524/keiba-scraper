@@ -125,7 +125,7 @@
 </head>
 <body>
 <header class="top"><div class="logo">BOAT AI<small>ボートレースAI予想</small></div>
-<nav class="gnav"><a href="#" id="nTop">トップ</a><a href="#list" id="nList" style="display:none"></a><a href="#results" id="nRes">レース結果</a></nav></header>
+<nav class="gnav"><a href="#" id="nTop">トップ</a><a href="#list" id="nList" style="display:none"></a><a href="#results" id="nRes">レース結果</a><a id="nUpd" style="margin-left:auto;cursor:pointer">↻ 更新<small id="updAt" style="margin-left:4px;color:#888;font-weight:400"></small></a></nav></header>
 <main id="app"></main>
 <div id="sheet"></div>
 <script>
@@ -763,9 +763,14 @@ function openMemo(){
   document.getElementById('mclear').onclick = function(){ MEMO = []; saveMemo(); s.innerHTML = ''; memoBtn(); route(); }; }
 window.addEventListener('hashchange', function(){ route(); window.scrollTo(0, 0); });
 route(); memoBtn();
-// 3分ごとに最新のデータを読み直す(選んでいる組み合わせ・メモはそのまま)
-setInterval(function(){ fetch('data.json?t=' + Date.now()).then(function(r){ return r.json(); }).then(function(d){
-  if (d.updated == D.updated) return; D = d; if (!document.getElementById('sheet').innerHTML) { var y = window.scrollY; route(); window.scrollTo(0, y); } }).catch(function(){}); }, 180000);
+// 最新のデータを読み直す(選んでいる組み合わせ・メモ・見ている場所はそのまま)。1分ごと自動 + 「↻ 更新」ボタン
+function reload(manual){ var b = document.getElementById('nUpd'); if (manual && b) b.style.opacity = .5;
+  fetch('data.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){ if (b) b.style.opacity = 1;
+    var ch = d.updated != D.updated; D = d; RC = ch ? null : RC; showUpd();
+    if ((ch || manual) && !document.getElementById('sheet').innerHTML) { var y = window.scrollY; route(); window.scrollTo(0, y); } }).catch(function(){ if (b) b.style.opacity = 1; }); }
+function showUpd(){ var e = document.getElementById('updAt'); if (e) e.textContent = (D.updated || '').split(' ').pop() + '時点'; }
+document.getElementById('nUpd').onclick = function(){ reload(true); };
+showUpd(); setInterval(function(){ reload(false); }, 60000);
 </script>
 </body>
 </html>
