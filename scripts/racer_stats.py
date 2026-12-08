@@ -25,6 +25,13 @@ def main():
     r["st_rk"] = r.groupby(K)["stv"].rank(method="min")
     w = r[r["finish"] == 1][K + ["boat", "course", "kimarite"]].rename(columns={"boat": "wb", "course": "wc", "kimarite": "wk"})
     r = r.merge(w, on=K, how="left")
+    # 12/8: 選手ごとの過去(1年)の着順と「そのレースの1着のコース・決まり手」→ 先頭艇別連対率(選手の過去)用。predict_day.py が今日の選手の分だけ集計する
+    KC = {"逃げ": 1, "差し": 2, "まくり": 3, "まくり差し": 4, "抜き": 5, "恵まれ": 5}
+    hh = r[r["course"].notna() & r["wc"].notna()]
+    pd.DataFrame(dict(toban=hh["toban"].astype("int32"), di=hh["date"].astype("int32"), jcd=hh["jcd"].astype("int8"), course=hh["course"].astype("int8"),
+                      fin=pd.to_numeric(hh["finish"], errors="coerce").fillna(9).astype("int8"), wc=hh["wc"].astype("int8"),
+                      wk=hh["wk"].map(KC).fillna(0).astype("int8"), cat=np.where(hh["lady"], 1, np.where(hh["gcat"] == "G", 2, 0)).astype("int8"))
+                 ).to_parquet("snap/racer_hist.parquet", index=False)
     top3 = r[r["finish"] <= 3].sort_values("finish").groupby(K)["boat"].apply(lambda x: "".join(map(str, x))).rename("combo")
     r = r.merge(top3, on=K, how="left")
     out = {}

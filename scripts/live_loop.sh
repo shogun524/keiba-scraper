@@ -21,7 +21,7 @@ while [ $(( $(date +%s) - START )) -lt 20400 ]; do
   if [ "$H" -ge 0 ] && [ "$H" -lt 7 ] && [ "$H" != "00" ]; then sleep 600; continue; fi   # 深夜は休み
   if BOAT_SITE=site_repo/docs/boat python scripts/predict_day.py "$D" out_site --fetch > log.txt 2>&1; then
     tail -1 log.txt; grep -h "^TIME" log.txt | tr '\n' ' '; echo
-    mkdir -p site_repo/docs/boat && cp out_site/index.html out_site/data.json out_site/racers.json site_repo/docs/boat/ && cp out_site/data.json "site_repo/docs/boat/day_$D.json"
+    mkdir -p site_repo/docs/boat && cp out_site/index.html out_site/data.json out_site/racers.json site_repo/docs/boat/ && { [ -f out_site/lead_racer.json ] && cp out_site/lead_racer.json site_repo/docs/boat/ || true; } && cp out_site/data.json "site_repo/docs/boat/day_$D.json"
     ( cd site_repo && git add docs/boat && { git diff --cached --quiet || git commit -qm "ボート予測 $(TZ=Asia/Tokyo date '+%m-%d %H:%M')"; } )
     # 12/8: サイト(GitHub Pages)の反映には1分ほどかかり、その間に次を送ると反映が取り消される(20秒おきに送っていたら10分に1回しか反映されなかった)。
     #       反映の途中なら送らずに次の回にまとめる(ただし前に送ってから150秒たったら送る)

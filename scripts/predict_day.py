@@ -333,6 +333,53 @@ def results_live(df, day, fetch):
     json.dump(cache, open(path, "w"), ensure_ascii=False)
     return out
 
+def write_lead_racer(races, out):
+    """12/8: 先頭艇別連対率(選手の過去)。今日の各艇について、その選手が今日のコースに入った過去1年のレースで、
+    1着が「どのコースの艇・どの決まり手」だったときに、自分が2着・3着に何回来たか。
+    期間・条件: y1=直近1年 / n10=そのコースの直近10走 / loc=当地 / lady=女子戦 / G=SG〜G3 / ip=一般戦
+    → lead_racer.json {"場_R": {艇: {条件: {決まり手(0=全て,1=逃げ,2=差し,3=まくり,4=まくり差し): {1着のコース: [回数, 2着, 3着]}}}}}"""
+    cp = "live/lead_racer_cache.json"   # 同じ選手・同じコースなら前に作ったものを使う(毎回作ると10秒かかる)
+    try: CA = json.load(open(cp))
+    except Exception: CA = {}
+    sig = lambda r: "|".join(f"{b.get('tb')}:{b.get('ec') or b['b']}" for b in r["boats"])
+    if all(CA.get(f"{r['j']}_{r['r']}", {}).get("s") == sig(r) for r in races):
+        json.dump({k: v["d"] for k, v in CA.items() if v.get("d")}, open(os.path.join(out, "lead_racer.json"), "w"), ensure_ascii=False, separators=(",", ":")); return
+    try:
+        H = pd.read_parquet("snap/racer_hist.parquet")
+    except Exception:
+        return
+    G = {t: g.sort_values("di") for t, g in H.groupby("toban")}
+    OUT = {}
+    for r in races:
+        key = f"{r['j']}_{r['r']}"
+        if CA.get(key, {}).get("s") == sig(r):
+            if CA[key].get("d"): OUT[key] = CA[key]["d"]
+            continue
+        R = {}
+        for b in r["boats"]:
+            g = G.get(int(b["tb"])) if b.get("tb") else None
+            if g is None: continue
+            c = int(b.get("ec") or b["b"]); g = g[g.course == c]
+            if not len(g): continue
+            F = {"y1": g, "n10": g.tail(10), "loc": g[g.jcd == int(r["j"])], "lady": g[g.cat == 1], "G": g[g.cat == 2], "ip": g[g.cat == 0]}
+            L = {}
+            for fk, x in F.items():
+                if not len(x): continue
+                D = {}
+                for kk in (0, 1, 2, 3, 4):
+                    y = x if kk == 0 else x[x.wk == kk]
+                    E = {}
+                    for wc, z in y[y.wc != c].groupby("wc"):
+                        E[str(int(wc))] = [int(len(z)), int((z.fin == 2).sum()), int((z.fin == 3).sum())]
+                    if E: D[str(kk)] = E
+                if D: L[fk] = D
+            if L: R[str(b["b"])] = L
+        if R: OUT[key] = R
+        CA[key] = {"s": sig(r), "d": R}
+    os.makedirs("live", exist_ok=True); json.dump(CA, open(cp, "w"), ensure_ascii=False, separators=(",", ":"))
+    json.dump(OUT, open(os.path.join(out, "lead_racer.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+
+
 def write_racers(df, day, races, out):
     """選手ページ用 racers.json: その日の出走選手だけ。節間成績は 直近10走(前日まで) + 結果ページのデータ(day_*.json) + 今日の結果"""
     try:
@@ -543,7 +590,9 @@ def main():
                           ct=(HOLD.get(int(jcd)) or {}).get("title") or "", dy=(HOLD.get(int(jcd)) or {}).get("day") or "",
                           boats=boats, tri_pre=[[k, round(v, 4)] for k, v in harville(pw)], tri_post=[[k, round(v, 4)] for k, v in harville(qw)] if len(qw) == 6 else []))
     os.makedirs(out, exist_ok=True)
-    write_racers(df, day, races, out); tick("書き出し")
+    write_racers(df, day, races, out)
+    try: write_lead_racer(races, out)
+    except Exception as e: print("[WARN] 先頭艇別(選手):", e); tick("書き出し")
     try:   # 先頭艇別連対率(過去1年・場×ランク): 今日の場と全国だけ
         LA = json.load(open("snap/lead.json")); LEAD = {k: v for k, v in LA.items() if k == "0" or int(k) in {x["j"] for x in races}}
     except Exception: LEAD = {}
