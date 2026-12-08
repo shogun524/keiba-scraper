@@ -9,7 +9,21 @@ sys.path.insert(0, os.path.dirname(__file__))
 from features import PRE, POST_T, KEY, in_race, post_features, sum_theory
 from parse_mbrace import parse_b, read
 from parse_bc import parse_tkz, parse_ori
-from fetch_boatcast import get, H, UA as UA_H
+from fetch_boatcast import get as _get_slow, H, UA as UA_H
+
+
+def get(url):
+    """12/8: 常駐用に速く(待ちは6秒、取り直し1回まで)。前は20秒×3回で、遅いファイルがあると1回の更新が長くなっていた"""
+    for t in range(2):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA_H), timeout=6) as r:
+                b = r.read().decode("utf-8", "replace")
+            return b if b.startswith("data=") else ""
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return ""
+        except Exception:
+            pass
+    return ""
 
 NAME = {1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜名湖",7:"蒲郡",8:"常滑",9:"津",10:"三国",11:"びわこ",12:"住之江",
         13:"尼崎",14:"鳴門",15:"丸亀",16:"児島",17:"宮島",18:"徳山",19:"下関",20:"若松",21:"芦屋",22:"福岡",23:"唐津",24:"大村"}
@@ -76,7 +90,7 @@ def get_official(jcd, rno, ymd):
     try:
         req = urllib.request.Request(f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={rno}&jcd={jcd:02d}&hd={ymd}",
                                      headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept-Language": "ja"})
-        return urllib.request.urlopen(req, timeout=15).read().decode("utf-8", "ignore")
+        return urllib.request.urlopen(req, timeout=8).read().decode("utf-8", "ignore")
     except Exception:
         return ""
 
@@ -94,7 +108,8 @@ def bc_live(df, day, fetch):
             dl = g["deadline"].iloc[0]
             if isinstance(dl, str):   # 締切の50分前から(展示はふつう25〜30分前)
                 t = dt.datetime.combine(day, dt.time(*map(int, dl.split(":"))), JST)
-                if now < t - dt.timedelta(minutes=50) or now > t + dt.timedelta(minutes=30) and k in cache: continue
+                if now < t - dt.timedelta(minutes=50): continue
+                if k in cache and (now > t + dt.timedelta(minutes=2) or (now > t and (cache[k].get("n") or 0) >= 5)): continue   # 12/8: 締切を過ぎたら取り直さない(更新を速く)
             todo.append((int(jcd), int(rno)))
         ymd = f"{day:%Y%m%d}"
         dlm = {}; nbm = {}
@@ -120,7 +135,7 @@ def bc_live(df, day, fetch):
             ori = get(f"{H}/txt/{j}/bc_oriten_{ymd}_{j}_{rno:02d}.txt") if T else ""
             return jr, T, ori
         from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(8) as ex:   # 同時に取りにいって、出たらすぐ拾う
+        with ThreadPoolExecutor(16) as ex:   # 同時に取りにいって、出たらすぐ拾う
             for (jcd, rno), T, ori in ex.map(one, todo):
                 O = parse_ori(ori) if ori else {}
                 off = bool(T.pop("_off", 0)) if T else False   # 公式から取ったときは、BOATCASTに出るまで取り直す
