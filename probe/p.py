@@ -4,7 +4,7 @@ import predict_day as PD
 JST = dt.timezone(dt.timedelta(hours=9)); ymd = dt.datetime.now(JST).strftime("%Y%m%d"); seen = {}
 end = time.time() + 1800
 while time.time() < end:
-    for j, r in ((3, 3), (3, 4)):
+    for j, r in ((3, 4), (3, 5)):
         o = PD.get_official(j, r, ymd); T2 = PD.parse_official(o)
         b = PD.get(f"https://race.boatcast.jp/hp_txt/{j:02d}/bc_j_tkz_{ymd}_{j:02d}_{r:02d}.txt"); T = parse_tkz(b) if b else {}
         now = dt.datetime.now(JST).strftime("%H:%M:%S")
