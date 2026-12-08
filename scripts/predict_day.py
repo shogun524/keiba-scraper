@@ -469,6 +469,16 @@ def predict(df, prefix, models, feats, base=None):
     s = {"win": 1, "top2": 2, "top3": 3}
     for tg, k in s.items():   # レース内で合計が 1/2/3 になるように
         df[f"{prefix}_{tg}"] = df[f"{prefix}_{tg}"] / df.groupby(KEY)[f"{prefix}_{tg}"].transform("sum") * k
+    # 12/9: 場×コースの補正(scripts/calib_venue.py。2026年の前半で決めて後半で確認: 1号艇の1着率の平均が実際に合う、2〜6号艇も少し合う)
+    try:
+        CV = json.load(open("models/calib_venue.json")).get("win_" + prefix)
+        if CV:
+            c = (df["ex_course"].where(df["ex_course"].notna(), df["boat"]) if (prefix == "post" and "ex_course" in df) else df["boat"]).astype(int).clip(1, 6)
+            a = [CV.get(str(int(j)), [0] * 6)[int(cc) - 1] for j, cc in zip(df["jcd_i"], c)]
+            w = df[f"{prefix}_win"] * np.exp(np.array(a, dtype=float))
+            df[f"{prefix}_win"] = w / w.groupby([df[k] for k in KEY]).transform("sum")
+    except Exception as e:  # noqa: BLE001
+        print("[WARN] 場の補正:", e)
     return df
 
 def harville(p, n=10):
