@@ -1,5 +1,5 @@
 # 江戸川の展示: 公式とBOATCASTのどちらが先か(20秒ごと、30分)
-pip install -q pandas lightgbm numpy >/dev/null 2>&1
+pip install -q pandas lightgbm numpy lhafile scikit-learn >/dev/null 2>&1
 cat > p.py <<'P'
 import sys, time, re, urllib.request, datetime as dt
 sys.path.insert(0, "../scripts"); from parse_bc import parse_tkz
@@ -7,7 +7,7 @@ import predict_day as PD
 JST = dt.timezone(dt.timedelta(hours=9)); ymd = dt.datetime.now(JST).strftime("%Y%m%d"); seen = {}
 end = time.time() + 1800
 while time.time() < end:
-    for j, r in ((3, 3), (3, 4)):
+    for j, r in ((3, 4), (3, 5)):
         o = PD.get_official(j, r, ymd); T2 = PD.parse_official(o)
         b = PD.get(f"https://race.boatcast.jp/hp_txt/{j:02d}/bc_j_tkz_{ymd}_{j:02d}_{r:02d}.txt"); T = parse_tkz(b) if b else {}
         now = dt.datetime.now(JST).strftime("%H:%M:%S")
