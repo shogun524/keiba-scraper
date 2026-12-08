@@ -333,6 +333,28 @@ def results_live(df, day, fetch):
     json.dump(cache, open(path, "w"), ensure_ascii=False)
     return out
 
+def racer_lead(g0, jcd):
+    """1人の選手の、自分のコース1〜6ごとの先頭艇別(2着・3着の回数)。jcd は当地の絞り込み用"""
+    if g0 is None or not len(g0): return {}
+    RB = {}
+    for c, g in g0.groupby("course"):
+        c = int(c)
+        F = {"y1": g, "n10": g.tail(10), "loc": g[g.jcd == jcd], "lady": g[g.cat == 1], "G": g[g.cat == 2], "ip": g[g.cat == 0]}
+        L = {}
+        for fk, x in F.items():
+            if not len(x): continue
+            x = x[x.wc != c]; wc = x.wc.values.astype(int); fn = x.fin.values; wk = x.wk.values
+            D = {}
+            for kk in (0, 1, 2, 3, 4):
+                m = np.ones(len(x), bool) if kk == 0 else (wk == kk)
+                n = np.bincount(wc[m], minlength=7); n2 = np.bincount(wc[m & (fn == 2)], minlength=7); n3 = np.bincount(wc[m & (fn == 3)], minlength=7)
+                E = {str(k): [int(n[k]), int(n2[k]), int(n3[k])] for k in range(1, 7) if n[k]}
+                if E: D[str(kk)] = E
+            if D: L[fk] = D
+        if L: RB[str(c)] = L
+    return RB
+
+
 def write_lead_racer(races, out):
     """12/8: 先頭艇別連対率(選手の過去)。今日の各艇について、その選手が今日のコースに入った過去1年のレースで、
     1着が「どのコースの艇・どの決まり手」だったときに、自分が2着・3着に何回来たか。
@@ -341,7 +363,8 @@ def write_lead_racer(races, out):
     cp = "live/lead_racer_cache.json"   # 同じ選手・同じコースなら前に作ったものを使う(毎回作ると10秒かかる)
     try: CA = json.load(open(cp))
     except Exception: CA = {}
-    sig = lambda r: "|".join(f"{b.get('tb')}:{b.get('ec') or b['b']}" for b in r["boats"])
+    # 12/9: 進入を入れ直せるように、各選手の1〜6コースぶんを全部作る → {"場_R": {艇: {自分のコース: {条件: {決まり手: {1着のコース: [回数, 2着, 3着]}}}}}}
+    sig = lambda r: "v2|" + "|".join(f"{b.get('tb')}" for b in r["boats"])
     if all(CA.get(f"{r['j']}_{r['r']}", {}).get("s") == sig(r) for r in races):
         json.dump({k: v["d"] for k, v in CA.items() if v.get("d")}, open(os.path.join(out, "lead_racer.json"), "w"), ensure_ascii=False, separators=(",", ":")); return
     try:
@@ -349,7 +372,7 @@ def write_lead_racer(races, out):
     except Exception:
         return
     G = {t: g.sort_values("di") for t, g in H.groupby("toban")}
-    OUT = {}
+    OUT = {}; MEMO = {}
     for r in races:
         key = f"{r['j']}_{r['r']}"
         if CA.get(key, {}).get("s") == sig(r):
@@ -357,23 +380,10 @@ def write_lead_racer(races, out):
             continue
         R = {}
         for b in r["boats"]:
-            g = G.get(int(b["tb"])) if b.get("tb") else None
-            if g is None: continue
-            c = int(b.get("ec") or b["b"]); g = g[g.course == c]
-            if not len(g): continue
-            F = {"y1": g, "n10": g.tail(10), "loc": g[g.jcd == int(r["j"])], "lady": g[g.cat == 1], "G": g[g.cat == 2], "ip": g[g.cat == 0]}
-            L = {}
-            for fk, x in F.items():
-                if not len(x): continue
-                D = {}
-                for kk in (0, 1, 2, 3, 4):
-                    y = x if kk == 0 else x[x.wk == kk]
-                    E = {}
-                    for wc, z in y[y.wc != c].groupby("wc"):
-                        E[str(int(wc))] = [int(len(z)), int((z.fin == 2).sum()), int((z.fin == 3).sum())]
-                    if E: D[str(kk)] = E
-                if D: L[fk] = D
-            if L: R[str(b["b"])] = L
+            if not b.get("tb"): continue
+            mk = (int(b["tb"]), int(r["j"]))
+            if mk not in MEMO: MEMO[mk] = racer_lead(G.get(mk[0]), mk[1])
+            if MEMO[mk]: R[str(b["b"])] = MEMO[mk]
         if R: OUT[key] = R
         CA[key] = {"s": sig(r), "d": R}
     os.makedirs("live", exist_ok=True); json.dump(CA, open(cp, "w"), ensure_ascii=False, separators=(",", ":"))
