@@ -293,12 +293,12 @@ function resultsPage0(){
   h += '<button class="btn ghost" id="rprev">前日の結果を見る</button>' + (RD ? '<button class="btn ghost" id="rtoday">' + md(D.date) + 'に戻る</button>' : '');
   document.getElementById('app').innerHTML = h; }
 var LRD = null;  // lead_racer.json(先頭艇別連対率・選手の過去)は最初に開いたときに読む
-function leadRacer(R, ld){
+function leadRacer(R, ld, radio){
   if (LRD === null) { LRD = false; fetch('lead_racer.json?t=' + Date.now()).then(function(r){ return r.json(); }).then(function(d){ LRD = d; if (S.tab == 'ai') { var y = window.scrollY; route(); window.scrollTo(0, y); } }, function(){ LRD = {}; }); }
-  var X = (LRD || {})[R.j + '_' + R.r]; if (!LRD) return '<p class="note">選手の過去を読み込み中…</p>'; if (!X) return '';
+  var X = (LRD || {})[R.j + '_' + R.r]; if (!LRD) return '<p class="note">選手の過去を読み込み中…</p>'; if (!X) return '<p class="note">このレースの選手の過去データはありません。「AIの予想」か「場・全国の過去」を見てください。</p>';
   var hb = R.boats.filter(function(x){ return x.b == ld; })[0], hc = String(hb && hb.ec ? hb.ec : ld);
   var fk = S.lrF || 'y1', kk = S.lrK || '0', FN = [['n10','直近10走'],['y1','直近1年'],['loc','当地'],['lady','女子戦'],['G','SG/G1〜3'],['ip','一般戦']], KN = [['0','全て'],['1','逃げ'],['2','差し'],['3','まくり'],['4','まくり差し']];
-  var h = '<h2 class="sec">先頭艇別連対率(選手の過去)</h2><p class="note" style="padding-top:0">' + ld + '号艇(' + hc + 'コース)が1着のとき、ほかの選手が今日と同じコースにいた過去のレースで、2着・3着に何回来たか。上のボタンで決まり手と期間を選べます。</p>';
+  var h = '<p class="note" style="padding-top:0">' + ld + '号艇(' + hc + 'コース)が1着のとき、ほかの選手が今日と同じコースにいた過去のレースで、2着・3着に何回来たか。下のボタンで決まり手と期間を選べます。</p>';
   h += '<div class="pills">' + KN.map(function(z){ return '<a data-lrk="' + z[0] + '" class="' + (kk == z[0] ? 'on' : '') + '">' + z[1] + '</a>'; }).join('') + '</div>';
   h += '<div class="pills">' + FN.map(function(z){ return '<a data-lrf="' + z[0] + '" class="' + (fk == z[0] ? 'on' : '') + '">' + z[1] + '</a>'; }).join('') + '</div>';
   var rows = R.boats.filter(function(x){ return x.b != ld; }).map(function(x){ var v = (((X[x.b] || {})[fk] || {})[kk] || {})[hc]; return {x:x, n:v ? v[0] : 0, f2:v ? v[1] : 0, f3:v ? v[2] : 0}; });
@@ -307,9 +307,9 @@ function leadRacer(R, ld){
   var cel = function(r, i){ var v = r.v[i], c = i == 0 ? r.f2 + r.f3 : i == 1 ? r.f2 : r.f3, st = '';
     if (v != null && v > 0 && v == rk[i][0]) st = 'background:#F9C2A8;'; else if (v != null && v > 0 && rk[i].length > 1 && v == rk[i][1]) st = 'background:#FBE58C;';
     return '<td style="' + st + 'line-height:1.25">' + (v == null ? '-' : (v * 100).toFixed(1) + '%') + '<br><small style="color:#999">(' + c + '/' + r.n + '回)</small></td>'; };
-  h += '<table class="t"><thead><tr><th>枠</th><th>レーサー</th><th>着取率</th><th>2着率</th><th>3着率</th></tr></thead><tbody>';
-  R.boats.forEach(function(x){ if (x.b == ld) { h += '<tr style="background:#E8EBF0"><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td><td colspan="3"><small>先頭艇として選択中</small></td></tr>'; return; }
-    var r = rows.filter(function(q){ return q.x.b == x.b; })[0]; h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td>' + [0,1,2].map(function(i){ return cel(r, i); }).join('') + '</tr>'; });
+  h += '<table class="t"><thead><tr><th>枠</th><th>先頭</th><th>レーサー</th><th>着取率</th><th>2着率</th><th>3着率</th></tr></thead><tbody>';
+  R.boats.forEach(function(x){ if (x.b == ld) { h += '<tr style="background:#E8EBF0"><td class="wk w' + x.b + '">' + x.b + '</td>' + radio(x.b, true) + '<td class="rc"><b>' + x.nm + '</b></td><td colspan="3"><small>先頭艇として選択中</small></td></tr>'; return; }
+    var r = rows.filter(function(q){ return q.x.b == x.b; })[0]; h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td>' + radio(x.b, false) + '<td class="rc"><b>' + x.nm + '</b></td>' + [0,1,2].map(function(i){ return cel(r, i); }).join('') + '</tr>'; });
   return h + '</tbody></table><p class="note">着取率は2着か3着に来た率。列ごとに一番高いところがオレンジ、2番目が黄色。過去1年(12/4まで)の公式の結果から。今日のコースは展示があれば展示の進入、なければ枠。</p>'; }
 var RC = null;   // racers.json(選手データ)は最初に選手を開いたときに読む
 function loadRacers(cb){ if (RC) return cb(); fetch('racers.json?t=' + D.updated).then(function(r){ return r.json(); }).then(function(d){ RC = d; cb(); }).catch(function(){ RC = {}; cb(); }); }
@@ -580,22 +580,31 @@ function pAI(R){
   var lc = S.lcat || ((R.ti || '').match(/レディース|ヴィーナス|ビーナス|女子/) ? 'lady' : (R.gr && R.gr != '一般') ? 'G' : 'ip');
   var lp = S.lper || 'y1', PN = {y1:'直近1年', m6:'直近6か月', m3:'直近3か月'};
   var LD = (D.lead || {}), pick = function(sc){ var x = LD[sc] || {}; x = x[lp] || (x.all ? x : {}); return (x[lc] || {})[String(ld)]; }, LV = pick(String(R.j)), LZ = pick('0');
-  h += '<h2 class="sec">先頭艇別連対率</h2><div class="pills">' + [['all','全て'],['ip','一般戦'],['lady','女子戦'],['G','SG/G1〜G3']].map(function(z){ return '<a data-lcat="' + z[0] + '" class="' + (lc == z[0] ? 'on' : '') + '">' + z[1] + '</a>'; }).join('') + '</div><div class="pills">' + ['y1','m6','m3'].map(function(z){ return '<a data-lper="' + z + '" class="' + (lp == z ? 'on' : '') + '">' + PN[z] + '</a>'; }).join('') + '</div>';
-  h += '<p class="note" style="padding-top:0">先頭(1着)の艇を選ぶと、そのときほかの艇が2着・3着に来る率。「AI」はこのレースの予想、「' + R.v + '」「全国」は' + PN[lp] + 'に' + ld + '号艇が1着だったレースの実際(上のボタンのランク・期間だけ)。列ごとに、いちばん高いところが赤、2番目がうすい赤。</p>';
-  h += '<div class="og"><table class="t" style="min-width:420px"><colgroup><col style="width:28px"><col style="width:30px"><col><col style="width:46px"><col style="width:46px"><col style="width:46px"><col style="width:46px"><col style="width:48px"></colgroup><thead><tr><th rowspan="2">枠</th><th rowspan="2">先頭</th><th rowspan="2">レーサー</th><th colspan="2">AI(このレース)</th><th colspan="2">' + R.v + ' ' + (LV ? LV[0] + 'R' : '') + '</th><th>全国</th></tr><tr><th>2着</th><th>3着</th><th>2着</th><th>3着</th><th>2連対</th></tr></thead><tbody>';
-  // 12/7: グラデーションをやめて、列ごとに1位=濃い色、2位=うすい色だけ(どこが高いか一目で)
+  // 12/9: 先頭艇別は1つにまとめる。表示を「選手の過去 / AIの予想 / 場・全国の過去」で切り替え(先頭艇の選択は共通)
+  var lv = S.ldView || 'racer';
+  h += '<h2 class="sec">先頭艇別連対率</h2><div class="pills">' + [['racer','選手の過去'],['ai','AIの予想'],['venue','場・全国の過去']].map(function(z){ return '<a data-ldv="' + z[0] + '" class="' + (lv == z[0] ? 'on' : '') + '">' + z[1] + '</a>'; }).join('') + '</div>';
   var rowsL = B.map(function(x){ if (x.b == ld) return {x:x, me:true};
     var p2 = 0, p3 = 0; Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number); if (c[0] != ld) return; if (c[1] == x.b) p2 += J[k]; if (c[2] == x.b) p3 += J[k]; });
-    return {x:x, v:[p2 / (pl || 1), p3 / (pl || 1), LV ? LV[1][x.b - 1] : null, LV ? LV[2][x.b - 1] : null, LZ ? LZ[1][x.b - 1] : null]}; });
-  var rkL = [0,1,2,3,4].map(function(i){ return rowsL.filter(function(r){ return !r.me && r.v[i] != null; }).map(function(r){ return r.v[i]; }).sort(function(a, b){ return b - a; }); });
-  var cel = function(v, i, bold){ var r = rkL[i], st = '';
-    if (v != null && r.length) { if (v == r[0] && v > 0) st = ' style="background:#C9362F;color:#fff;font-weight:700"'; else if (r.length > 1 && v == r[1] && v > 0) st = ' style="background:#F6C9C6;font-weight:700"'; }
-    return '<td' + st + '>' + (bold && !st ? '<b>' + pct(v, 0) + '</b>' : pct(v, 0)) + '</td>'; };
-  rowsL.forEach(function(r){ var x = r.x;
-    if (r.me) { h += '<tr style="background:#E8EBF0"><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '" checked></td><td class="rc"><b>' + x.nm + '</b></td><td colspan="5"><small>先頭艇として選択中(AIの1着率 ' + pct(pl) + ')</small></td></tr>'; return; }
-    h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td><input type="radio" name="lead" data-lead="' + x.b + '"></td><td class="rc"><b>' + x.nm + '</b></td>' + r.v.map(function(v, i){ return cel(v, i, i == 0); }).join('') + '</tr>'; });
-  h += '</tbody></table></div>';
-  h += leadRacer(R, ld);
+    return {x:x, v:[p2 / (pl || 1), p3 / (pl || 1), (p2 + p3) / (pl || 1), LV ? LV[1][x.b - 1] : null, LV ? LV[2][x.b - 1] : null, LZ ? LZ[1][x.b - 1] : null, LZ ? LZ[2][x.b - 1] : null]}; });
+  var rkL = [0,1,2,3,4,5,6].map(function(i){ return rowsL.filter(function(r){ return !r.me && r.v[i] != null; }).map(function(r){ return r.v[i]; }).sort(function(a, b){ return b - a; }); });
+  var cel = function(v, i){ var r = rkL[i], st = '';
+    if (v != null && r.length) { if (v == r[0] && v > 0) st = ' style="background:#F9C2A8;font-weight:700"'; else if (r.length > 1 && v == r[1] && v > 0) st = ' style="background:#FBE58C;font-weight:700"'; }
+    return '<td' + st + '>' + pct(v, 0) + '</td>'; };
+  var radio = function(b, on){ return '<td><input type="radio" name="lead" data-lead="' + b + '"' + (on ? ' checked' : '') + '></td>'; };
+  if (lv == 'racer') h += leadRacer(R, ld, radio);
+  else {
+    var cols = lv == 'ai' ? [2, 0, 1] : [3, 4, 5, 6], hd = lv == 'ai' ? '<th>2・3着</th><th>2着</th><th>3着</th>' : '<th>' + R.v + '<br>2着</th><th>' + R.v + '<br>3着</th><th>全国<br>2着</th><th>全国<br>3着</th>';
+    if (lv == 'venue') {
+      h += '<div class="pills">' + [['all','全て'],['ip','一般戦'],['lady','女子戦'],['G','SG/G1〜G3']].map(function(z){ return '<a data-lcat="' + z[0] + '" class="' + (lc == z[0] ? 'on' : '') + '">' + z[1] + '</a>'; }).join('') + '</div>';
+      h += '<div class="pills">' + ['y1','m6','m3'].map(function(z){ return '<a data-lper="' + z + '" class="' + (lp == z ? 'on' : '') + '">' + PN[z] + '</a>'; }).join('') + '</div>';
+      h += '<p class="note" style="padding-top:0">' + PN[lp] + 'に' + ld + '号艇が1着だったレースで、ほかの枠が2着・3着に来た率(この場と全国。上のボタンのランクだけ)。' + (LV ? R.v + ' ' + LV[0] + 'レース。' : '') + '</p>';
+    } else h += '<p class="note" style="padding-top:0">' + ld + '号艇が1着のとき、ほかの艇が2着・3着に来る率(このレースのAIの3連単確率から。' + ld + '号艇の1着率 ' + pct(pl) + ')。</p>';
+    h += '<table class="t"><thead><tr><th>枠</th><th>先頭</th><th>レーサー</th>' + hd + '</tr></thead><tbody>';
+    rowsL.forEach(function(r){ var x = r.x;
+      if (r.me) { h += '<tr style="background:#E8EBF0"><td class="wk w' + x.b + '">' + x.b + '</td>' + radio(x.b, true) + '<td class="rc"><b>' + x.nm + '</b></td><td colspan="' + cols.length + '"><small>先頭艇として選択中</small></td></tr>'; return; }
+      h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td>' + radio(x.b, false) + '<td class="rc"><b>' + x.nm + '</b></td>' + cols.map(function(i){ return cel(r.v[i], i); }).join('') + '</tr>'; });
+    h += '</tbody></table><p class="note">列ごとに一番高いところがオレンジ、2番目が黄色。</p>';
+  }
   h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。2-3着は2着か3着に来る確率(3連対率−1着率)。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
   return h; }
 // 数字の大きさで背景に色(0→白、mx以上→いちばん濃い)。c: r=赤 b=青 g=緑
@@ -750,6 +759,7 @@ function bind(R){
   P.querySelectorAll('[data-scn]').forEach(function(a){ a.onclick = function(){ S.scn = +a.dataset.scn; re(); }; });
   P.querySelectorAll('[data-replay]').forEach(function(a){ a.onclick = function(){ runAnim(R); }; });
   P.querySelectorAll('[data-simreset]').forEach(function(a){ a.onclick = function(){ S.sim = null; re(); }; });
+  P.querySelectorAll('[data-ldv]').forEach(function(a){ a.onclick = function(){ S.ldView = a.dataset.ldv; re(); }; });
   P.querySelectorAll('[data-lrk]').forEach(function(a){ a.onclick = function(){ S.lrK = a.dataset.lrk; re(); }; });
   P.querySelectorAll('[data-lrf]').forEach(function(a){ a.onclick = function(){ S.lrF = a.dataset.lrf; re(); }; });
   P.querySelectorAll('[data-lper]').forEach(function(a){ a.onclick = function(){ S.lper = a.dataset.lper; re(); }; });
