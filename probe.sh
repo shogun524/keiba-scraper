@@ -1,5 +1,5 @@
 # 江戸川の展示: 公式とBOATCASTのどちらが先か(20秒ごと、30分)
-pip install -q pandas >/dev/null 2>&1
+pip install -q pandas lightgbm numpy >/dev/null 2>&1
 cat > p.py <<'P'
 import sys, time, re, urllib.request, datetime as dt
 sys.path.insert(0, "../scripts"); from parse_bc import parse_tkz
