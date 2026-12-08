@@ -90,7 +90,7 @@ def get_official(jcd, rno, ymd):
     try:
         req = urllib.request.Request(f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={rno}&jcd={jcd:02d}&hd={ymd}",
                                      headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept-Language": "ja"})
-        return urllib.request.urlopen(req, timeout=8).read().decode("utf-8", "ignore")
+        return urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore")
     except Exception:
         return ""
 
@@ -123,8 +123,13 @@ def bc_live(df, day, fetch):
             T = parse_tkz(tkz) if tkz else {}
             if ntj(T) < nb:   # BOATCASTにまだ無い・または途中(12/8: 5艇しか入っていないことがあった)なら公式も見る。締切の30分前から
                 t = dlm.get((jcd, rno))
-                if t is None or now >= t - dt.timedelta(minutes=30):
-                    T2 = parse_official(get_official(jcd, rno, ymd))
+                if t is None or now >= t - dt.timedelta(minutes=35):
+                    # 12/8: 公式は返事に10秒ほどかかるので、横で取り続けている official_poller.py の結果を読む(なければその場で取る)
+                    try:
+                        T2 = {int(b): v for b, v in ((json.load(open(f"live/off_{ymd}.json")).get(f"{jcd}_{rno}") or {}).get("tkz") or {}).items()}
+                    except Exception:
+                        T2 = None
+                    if T2 is None: T2 = parse_official(get_official(jcd, rno, ymd))
                     if ntj(T2) > ntj(T):
                         if T:   # BOATCASTにある艇はそのまま、足りない艇だけ公式から
                             for b, v in T2.items():

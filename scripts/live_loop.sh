@@ -12,6 +12,8 @@ for DD in $Y $T0; do
     ( cd site_repo && git add docs/boat && git commit -qm "ボート結果 $DD" && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done )
   fi
 done
+# 12/8: 公式の直前情報を横で取り続ける(返事が遅いので予測とは別に)
+( while true; do [ -f site_repo/docs/boat/data.json ] && python scripts/official_poller.py site_repo/docs/boat/data.json; sleep 5; done ) > poller.log 2>&1 &
 while [ $(( $(date +%s) - START )) -lt 20400 ]; do
   H=$(TZ=Asia/Tokyo date +%H); HM=$(TZ=Asia/Tokyo date +%H%M)
   # 今日の最終レース(ミッドナイトは23時近い)の締切+10分を過ぎたら翌日に切り替え
