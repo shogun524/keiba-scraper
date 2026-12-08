@@ -1,21 +1,16 @@
 import sys, time, re, urllib.request, datetime as dt
 sys.path.insert(0, "../scripts"); from parse_bc import parse_tkz
-JST = dt.timezone(dt.timedelta(hours=9)); ymd = dt.datetime.now(JST).strftime("%Y%m%d")
-R = [(24, 10), (7, 10), (15, 11), (24, 11)]; seen = {}
-UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept-Language": "ja"}
-def get(u):
-    try: return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=15).read().decode("utf-8", "ignore")
-    except Exception as e: return "ERR " + str(e)
-end = time.time() + 3000
+import predict_day as PD
+JST = dt.timezone(dt.timedelta(hours=9)); ymd = dt.datetime.now(JST).strftime("%Y%m%d"); seen = {}
+end = time.time() + 1800
 while time.time() < end:
-    for j, r in R:
-        o = get(f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r}&jcd={j:02d}&hd={ymd}")
-        ot = re.findall(r'<td rowspan="4">\s*(\d\.\d\d)\s*</td>', o)
-        b = get(f"https://race.boatcast.jp/hp_txt/{j:02d}/bc_j_tkz_{ymd}_{j:02d}_{r:02d}.txt")
-        T = parse_tkz(b) if not b.startswith("ERR") else {}
-        bt = [v.get("tenji") for v in T.values() if v.get("tenji")]
+    for j, r in ((3, 3), (3, 4)):
+        o = PD.get_official(j, r, ymd); T2 = PD.parse_official(o)
+        b = PD.get(f"https://race.boatcast.jp/hp_txt/{j:02d}/bc_j_tkz_{ymd}_{j:02d}_{r:02d}.txt"); T = parse_tkz(b) if b else {}
         now = dt.datetime.now(JST).strftime("%H:%M:%S")
-        for src, ok in (("公式", bool(ot)), ("BC", bool(bt))):
-            if ok and (j, r, src) not in seen: seen[(j, r, src)] = now; print(now, j, r, src, ot[:6] if src == "公式" else bt, flush=True)
-        if (j, r, "x") not in seen: seen[(j, r, "x")] = 1; print(now, j, r, "official len", len(o), "Denied" in o, o[:80].replace("\n"," "), flush=True)
+        n1 = sum(1 for v in T2.values() if v.get("tenji")); n2 = sum(1 for v in T.values() if v.get("tenji"))
+        raw = re.findall(r'<td rowspan="4">\s*(\d\.\d\d)\s*</td>', o)
+        for src, n in (("公式", n1), ("BC", n2), ("公式raw", len(raw))):
+            if n and (r, src) not in seen: seen[(r, src)] = now; print(now, r, src, n, flush=True)
+        if (r, "len") not in seen: seen[(r, "len")] = 1; print(now, r, "official len", len(o), flush=True)
     time.sleep(20)

@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/runner/work/keiba-scraper/keiba-scraper/probe/p.py", line 3, in <module>
+    import predict_day as PD
+  File "/home/runner/work/keiba-scraper/keiba-scraper/probe/../scripts/predict_day.py", line 10, in <module>
+    from parse_mbrace import parse_b, read
+  File "/home/runner/work/keiba-scraper/keiba-scraper/probe/../scripts/parse_mbrace.py", line 3, in <module>
+    import pandas as pd, lhafile
+ModuleNotFoundError: No module named 'lhafile'
