@@ -1,7 +1,7 @@
 #!/bin/bash
 # 常駐: 2分おきに今日(夜は翌日)のボートを予測して keiba-scraper の main:docs/boat に出す。5時間40分で次の自分に引き継ぐ
 set -u
-START=$(date +%s)
+START=$(date +%s); LASTPUSH=0
 git config --global user.name "github-actions[bot]"; git config --global user.email "github-actions[bot]@users.noreply.github.com"
 git clone -q --depth 1 -b main "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site_repo
 # 前日の結果ページ用(day_前日.json)がなければ一度だけ作る
@@ -20,8 +20,14 @@ while [ $(( $(date +%s) - START )) -lt 20400 ]; do
   if BOAT_SITE=site_repo/docs/boat python scripts/predict_day.py "$D" out_site --fetch > log.txt 2>&1; then
     tail -1 log.txt; grep -h "^TIME" log.txt | tr '\n' ' '; echo
     mkdir -p site_repo/docs/boat && cp out_site/index.html out_site/data.json out_site/racers.json site_repo/docs/boat/ && cp out_site/data.json "site_repo/docs/boat/day_$D.json"
-    ( cd site_repo && git add docs/boat && { git diff --cached --quiet || git commit -qm "ボート予測 $(TZ=Asia/Tokyo date '+%m-%d %H:%M')"; } \
-      && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done )
+    ( cd site_repo && git add docs/boat && { git diff --cached --quiet || git commit -qm "ボート予測 $(TZ=Asia/Tokyo date '+%m-%d %H:%M')"; } )
+    # 12/8: サイト(GitHub Pages)の反映には1分ほどかかり、その間に次を送ると反映が取り消される(20秒おきに送っていたら10分に1回しか反映されなかった)。
+    #       反映の途中なら送らずに次の回にまとめる(ただし前に送ってから150秒たったら送る)
+    NOW=$(date +%s); BUSY=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=6" --jq '[.workflow_runs[]|select(.name|test("pages"))|select(.status!="completed")]|length' 2>/dev/null || echo 0)
+    if [ "${BUSY:-0}" = "0" ] || [ $(( NOW - ${LASTPUSH:-0} )) -ge 150 ]; then
+      ( cd site_repo && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done ) && LASTPUSH=$NOW
+      echo "送信 (反映中だった: $BUSY)"
+    fi
   else
     tail -3 log.txt
   fi
