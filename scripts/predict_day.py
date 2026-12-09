@@ -530,6 +530,18 @@ def main():
     df = sum_theory(df, pick)
     from slit import add_slit; df = add_slit(df)   # 12/7: sumの値が決まってからスリット(となりとの差)を作り直す(学習と同じ順)
     df["jcd"] = pd.Categorical(df["jcd_i"], categories=sorted(pd.read_csv("snap/jb.csv")["jcd"].unique()))
+    # 12/10: F持ち(今期のフライング数)と、選手ごとの「本番のSTのくせ」(scripts/st_eval.py の snapshot)
+    try:
+        from flying import add_flying
+        import parse_flying
+        fl = pd.concat([pd.read_csv("snap/flying.csv"), parse_flying.recent(day)]).drop_duplicates(["date", "jcd", "rno", "boat"])
+        df = add_flying(df.drop(columns=[c for c in ["f_now", "f_days", "f_now_c"] if c in df]), fl)
+        rs = pd.read_csv("snap/racer_st.csv")
+        df = df.drop(columns=[c for c in rs.columns if c != "toban" and c in df]).merge(rs, on="toban", how="left")
+    except Exception as e:  # noqa: BLE001
+        print("[WARN] F・STのくせ:", e)
+        for c in ["f_now", "f_days", "rg_gap", "rg_gap_n", "rg_alert", "rg_alert_n"]:
+            if c not in df: df[c] = np.nan
     has = df.groupby(KEY)["tenji"].transform(lambda x: x.notna().sum() >= 5)
     d2 = df[has].copy()
     if len(d2):
@@ -555,14 +567,28 @@ def main():
             except OSError:
                 d2["v_sens"] = np.nan; d2["v_top_w"] = np.nan
             d2["v_sens_x"] = np.log(d2["v_sens"].fillna(1.0)) * (-d2["sum_dev"])
+        # 12/10: ST予測AI(本番のSTの予測)と、スリアラが出たときに行かない選手
+        try:
+            d2["rg_alert_x"] = d2["rg_alert"] * d2["slit_tj"].fillna(0)
+            SF = json.load(open("models/st_pred_feats.json"))
+            for c in SF:
+                if c not in d2: d2[c] = np.nan
+            d2["st_pred"] = lgb.Booster(model_file="models/st_pred.txt").predict(d2[SF])
+            g = d2.groupby(KEY)["st_pred"]; d2["st_pred_rk"] = g.rank(method="min"); d2["st_pred_dev"] = d2["st_pred"] - g.transform("mean")
+            cc = d2["ex_course"].where(d2["ex_course"].notna(), d2["boat"])
+            nb = d2[KEY].assign(_c=cc + 1, _sp=d2["st_pred"]).drop_duplicates(KEY + ["_c"])
+            d2 = d2.assign(_c=cc).merge(nb, on=KEY + ["_c"], how="left"); d2["st_pred_in1"] = d2["st_pred"] - d2["_sp"]; d2 = d2.drop(columns=["_c", "_sp"])
+        except Exception as e:  # noqa: BLE001
+            print("[WARN] ST予測:", e)
         for c in f2:
             if c not in d2: d2[c] = np.nan
         d2 = predict(d2, "post", M("post2"), f2, base=True)
         for c in ["sum_sens2", "r_top_w", "v_top_w"]:
             if c not in d2: d2[c] = np.nan
-        df = df.merge(d2[KEY + ["boat", "post_win", "post_top2", "post_top3", "sum_sens2", "r_top_w", "v_top_w"]], on=KEY + ["boat"], how="left")
+        if "st_pred" not in d2: d2["st_pred"] = np.nan
+        df = df.merge(d2[KEY + ["boat", "post_win", "post_top2", "post_top3", "sum_sens2", "r_top_w", "v_top_w", "st_pred"]], on=KEY + ["boat"], how="left")
     else:
-        for c in ["post_win", "post_top2", "post_top3"]: df[c] = np.nan
+        for c in ["post_win", "post_top2", "post_top3", "st_pred"]: df[c] = np.nan
     # 12/7: 展開AI(どの艇がどの決まり手で1着か。scripts/kimarite_ai.py)。展示があれば展示後、なければ展示前のモデル
     try:
         KF = json.load(open("models/kim_feats.json")); KN = ["逃げ", "差し", "まくり", "まくり差し", "抜き"]
@@ -600,7 +626,9 @@ def main():
                               mo=f("motor_2r", 1), bo=f("boat_2r", 1), mi=f("mi_top3", 3), fi=f("fi_top3", 3), rbw=f("rb_win"), st=f("r_st_v", 2), wg=f("weight", 1), adj=f("adj", 1), ef=f("ex_f", 0),
                               pw=f("pre_win"), p2=f("pre_top2"), p3=f("pre_top3"), qw=f("post_win"), q2=f("post_top2"), q3=f("post_top3"),
                               tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
-                              tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2)), ss=f("sum_sens2", 2), rtw=f("r_top_w", 3), vtw=f("v_top_w", 3), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))
+                              tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2)), ss=f("sum_sens2", 2), rtw=f("r_top_w", 3), vtw=f("v_top_w", 3),
+                              fn=(int(r["f_now"]) if r.get("f_now") == r.get("f_now") and r.get("f_now") else None), sp=f("st_pred", 3),
+                              ga=(f("rg_alert", 3) if (r.get("rg_alert_n") or 0) >= 5 else None), gn=(int(r["rg_alert_n"]) if (r.get("rg_alert_n") or 0) >= 5 else None), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))
         pw = {x["b"]: x["pw"] for x in boats}; qw = {x["b"]: x["qw"] for x in boats if x["qw"] is not None}
         races.append(dict(j=int(jcd), v=NAME[int(jcd)], r=int(rno), dl=r0.get("deadline"), cl=r0.get("race_class"), ti=r0.get("title"),
                           third=("まわり足" if pick.get(int(jcd)) == "turn" else "直線"), at=at.get(f"{jcd}_{rno}"),
