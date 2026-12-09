@@ -623,13 +623,15 @@ function pAI(R){
   var J = joint(R), ld = S.lead || ord[0].b, pl = 0; Object.keys(J).forEach(function(k){ if (+k.split('-')[0] == ld) pl += J[k]; });
   var lc = S.lcat || ((R.ti || '').match(/レディース|ヴィーナス|ビーナス|女子/) ? 'lady' : (R.gr && R.gr != '一般') ? 'G' : 'ip');
   var lp = S.lper || 'y1', PN = {y1:'直近1年', m6:'直近6か月', m3:'直近3か月'};
-  var LD = (D.lead || {}), pick = function(sc){ var x = LD[sc] || {}; x = x[lp] || (x.all ? x : {}); return (x[lc] || {})[String(ld)]; }, LV = pick(String(R.j)), LZ = pick('0');
+  // 12/10: 進入を入れたら、場・全国の過去も「1着のコース × 2着・3着のコース」の表(D.leadc)で引く
+  var useC = !!(R._ent && D.leadc), hbo = B.filter(function(x){ return x.b == ld; })[0], lkey = useC && hbo ? String(crsOf(R, hbo)) : String(ld), ix = function(x){ return (useC ? crsOf(R, x) : x.b) - 1; };
+  var LD = ((useC ? D.leadc : D.lead) || {}), pick = function(sc){ var x = LD[sc] || {}; x = x[lp] || (x.all ? x : {}); return (x[lc] || {})[lkey]; }, LV = pick(String(R.j)), LZ = pick('0');
   // 12/9: 先頭艇別は1つにまとめる。表示を「選手の過去 / AIの予想 / 場・全国の過去」で切り替え(先頭艇の選択は共通)
   var lv = S.ldView || 'racer';
   h += '<h2 class="sec">先頭艇別連対率</h2><div class="pills">' + [['racer','選手の過去'],['ai','AIの予想'],['venue','場・全国の過去']].map(function(z){ return '<a data-ldv="' + z[0] + '" class="' + (lv == z[0] ? 'on' : '') + '">' + z[1] + '</a>'; }).join('') + '</div>';
   var rowsL = B.map(function(x){ if (x.b == ld) return {x:x, me:true};
     var p2 = 0, p3 = 0; Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number); if (c[0] != ld) return; if (c[1] == x.b) p2 += J[k]; if (c[2] == x.b) p3 += J[k]; });
-    return {x:x, v:[p2 / (pl || 1), p3 / (pl || 1), (p2 + p3) / (pl || 1), LV ? LV[1][x.b - 1] : null, LV ? LV[2][x.b - 1] : null, LZ ? LZ[1][x.b - 1] : null, LZ ? LZ[2][x.b - 1] : null]}; });
+    return {x:x, v:[p2 / (pl || 1), p3 / (pl || 1), (p2 + p3) / (pl || 1), LV ? LV[1][ix(x)] : null, LV ? LV[2][ix(x)] : null, LZ ? LZ[1][ix(x)] : null, LZ ? LZ[2][ix(x)] : null]}; });
   var rkL = [0,1,2,3,4,5,6].map(function(i){ return rowsL.filter(function(r){ return !r.me && r.v[i] != null; }).map(function(r){ return r.v[i]; }).sort(function(a, b){ return b - a; }); });
   var cel = function(v, i){ var r = rkL[i], st = '';
     if (v != null && r.length) { if (v == r[0] && v > 0) st = ' style="background:#F9C2A8;font-weight:700"'; else if (r.length > 1 && v == r[1] && v > 0) st = ' style="background:#FBE58C;font-weight:700"'; }
@@ -641,7 +643,7 @@ function pAI(R){
     if (lv == 'venue') {
       h += '<div class="pills">' + [['all','全て'],['ip','一般戦'],['lady','女子戦'],['G','SG/G1〜G3']].map(function(z){ return '<a data-lcat="' + z[0] + '" class="' + (lc == z[0] ? 'on' : '') + '">' + z[1] + '</a>'; }).join('') + '</div>';
       h += '<div class="pills">' + ['y1','m6','m3'].map(function(z){ return '<a data-lper="' + z + '" class="' + (lp == z ? 'on' : '') + '">' + PN[z] + '</a>'; }).join('') + '</div>';
-      h += '<p class="note" style="padding-top:0">' + PN[lp] + 'に' + ld + '号艇が1着だったレースで、ほかの枠が2着・3着に来た率(この場と全国。上のボタンのランクだけ)。' + (LV ? R.v + ' ' + LV[0] + 'レース。' : '') + '</p>';
+      h += '<p class="note" style="padding-top:0">' + PN[lp] + (useC ? 'に' + lkey + 'コースが1着だったレースで、ほかのコースが2着・3着に来た率(上の「進入」に入れた並びのコースで引いています。この場と全国、上のボタンのランクだけ)。' : 'に' + ld + '号艇が1着だったレースで、ほかの枠が2着・3着に来た率(この場と全国。上のボタンのランクだけ)。') + (LV ? R.v + ' ' + LV[0] + 'レース。' : '') + '</p>';
     } else h += '<p class="note" style="padding-top:0">' + ld + '号艇が1着のとき、ほかの艇が2着・3着に来る率(このレースのAIの3連単確率から。' + ld + '号艇の1着率 ' + pct(pl) + ')。</p>';
     h += '<table class="t"><thead><tr><th>枠</th><th>先頭</th><th>レーサー</th>' + hd + '</tr></thead><tbody>';
     rowsL.forEach(function(r){ var x = r.x;

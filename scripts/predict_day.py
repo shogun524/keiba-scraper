@@ -643,7 +643,8 @@ def main():
     except Exception as e: print("[WARN] 先頭艇別(選手):", e); tick("書き出し")
     try:   # 先頭艇別連対率(過去1年・場×ランク): 今日の場と全国だけ
         LA = json.load(open("snap/lead.json")); LEAD = {k: v for k, v in LA.items() if k == "0" or int(k) in {x["j"] for x in races}}
-    except Exception: LEAD = {}
+        LC = json.load(open("snap/lead_c.json")); LEADC = {k: v for k, v in LC.items() if k == "0" or int(k) in {x["j"] for x in races}}
+    except Exception: LEAD = {}; LEADC = {}
     import hashlib
     tpl = open(os.path.join(os.path.dirname(__file__), "page.html"), encoding="utf-8").read()
     tv = hashlib.md5(tpl.encode()).hexdigest()[:8]
@@ -655,7 +656,7 @@ def main():
         pass
     try: SLT = json.load(open("snap/slit_table.json"))   # 12/7: スリットアラート・展開シミュレーター用の過去の表
     except Exception: SLT = None
-    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races, lead=LEAD, slit=SLT)
+    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races, lead=LEAD, leadc=LEADC, slit=SLT)
     try:   # 12/9: 進入を入れ直したときの補正(scripts/entry_fit.py)。今日の場の「コース別の率」と係数
         CRJ = json.load(open("snap/course_rate.json")); data["cr"] = {k: v for k, v in CRJ["rate"].items() if int(k) in {x["j"] for x in races}}; data["cra"] = CRJ["a"]
     except Exception as e: print("[WARN] 進入の補正:", e)
