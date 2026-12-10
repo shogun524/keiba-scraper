@@ -1,5 +1,5 @@
 # 12/11: 5艇しか無いレースの番組表(B)の中身
-pip install -q lhafile > /dev/null 2>&1
+pip install -q lhafile pandas > /dev/null 2>&1
 cd ..
 python - <<'PY' > probe/b_dump.txt 2>&1
 import sys, urllib.request, io; sys.path.insert(0, "scripts")
