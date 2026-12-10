@@ -609,12 +609,15 @@ function pAI(R){
   var h = '<div class="seg"><a data-ai="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI</a><a data-ai="post" class="' + (m == 'post' ? 'on' : '') + (has ? '' : ' dis') + '">展示後AI' + (has ? '' : '(展示後に)') + '</a></div>';
   var B = R.boats, k = m == 'post' ? ['qw','q2','q3'] : ['pw','p2','p3'];
   var ord = B.slice().sort(function(a,b){ return b[k[0]]-a[k[0]]; }), MK = ['◎','○','▲','△'], mk = {}; ord.forEach(function(x, i){ mk[x.b] = MK[i] || ''; });
-  h += maeHtml(R) + '<table class="t"><colgroup><col style="width:30px"><col style="width:24px"><col><col style="width:80px"><col style="width:50px"><col style="width:46px"><col style="width:46px"></colgroup><thead><tr><th>枠</th><th>印</th><th>レーサー</th><th>1着率</th><th>2-3着</th><th>2連対</th><th>3連対</th></tr></thead><tbody>';
+  // 12/10: 予測ST(ST予測AI)も並べる。展示が終わったレースだけ。速い順に1位=赤、2位=黄
+  var hasSP = B.some(function(x){ return x.sp != null; }), spR = B.filter(function(x){ return x.sp != null; }).map(function(x){ return x.sp; }).sort(function(a,b){ return a - b; });
+  var spCell = function(x){ if (x.sp == null) return '<td>-</td>'; var r = spR.indexOf(x.sp); return '<td style="' + (r == 0 ? 'background:#F7C9C6;font-weight:800' : r == 1 ? 'background:#FCEFC7;font-weight:700' : '') + '">.' + ('0' + Math.round(x.sp*100)).slice(-2) + '</td>'; };
+  h += maeHtml(R) + '<table class="t"><colgroup><col style="width:30px"><col style="width:24px"><col><col style="width:80px">' + (hasSP ? '<col style="width:40px">' : '') + '<col style="width:46px"><col style="width:42px"><col style="width:42px"></colgroup><thead><tr><th>枠</th><th>印</th><th>レーサー</th><th>1着率</th>' + (hasSP ? '<th>予測<br>ST</th>' : '') + '<th>2-3着</th><th>2連対</th><th>3連対</th></tr></thead><tbody>';
   B.forEach(function(x){ var d = m == 'post' && x.pw != null && x.qw != null ? x.qw - x.pw : null;
     h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td style="font-weight:800">' + mk[x.b] + '</td><td class="rc"><a data-racer="' + x.tb + '">' + nmF(x) + '</a><span class="cl ' + x.cls + '">' + x.cls + '</span></td>'
       + '<td class="pc"><b>' + pct(x[k[0]]) + '</b><div class="bar"><i style="width:' + Math.round(x[k[0]]*100) + '%"></i></div>' + (d != null ? '<span class="dlt ' + (d >= 0 ? 'u' : 'd') + '">展示前から' + (d >= 0 ? '+' : '') + (d*100).toFixed(1) + '</span>' : '') + '</td>'
-      + '<td><b>' + pct(Math.max(0, x[k[2]] - x[k[0]]), 0) + '</b></td><td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
-  h += '</tbody></table>';
+      + (hasSP ? spCell(x) : '') + '<td><b>' + pct(Math.max(0, x[k[2]] - x[k[0]]), 0) + '</b></td><td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
+  h += '</tbody></table>' + (hasSP ? '<p class="note">予測ST = 本番のスタートの予測(スタ展のST・その選手のふだんのST・本番でどれだけ遅れるか・F持ちかなどから。外れは平均0.05秒ほど)。赤=一番速い、黄=2番目。</p>' : '');
   var fl = inFly(R);
   if (fl) h += '<div class="box" style="border-color:' + (fl == 2 ? '#C9362F' : '#F0B48F') + ';background:' + (fl == 2 ? '#FDECEB' : '#FFF7EC') + '"><h3>' + (fl == 2 ? '⚠ イン飛びやすい' : '△ イン飛び注意') + '</h3><p class="note" style="padding:0">' + (fl == 2 ? 'AIで1号艇が本命でない、または1着率35%未満。過去(2025〜26年)の同じ条件で1号艇の1着は約25%。' : 'AIで1号艇の1着率45%未満、2番手との差が小さい、または2着止まりになりやすい形。過去の同じ条件で1号艇の1着は約40%(全体は55%)。') + '</p></div>';
   var MM = manOf(R);
