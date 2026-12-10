@@ -1,0 +1,21 @@
+https://www1.mbrace.or.jp/od2/B/202612/b261210.lzh | Mozilla/5.0 | 200 27822
+https://www1.mbrace.or.jp/od2/B/202612/b261210.lzh | Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36 | 200 27822
+https://www1.mbrace.or.jp/od2/K/202612/k261209.lzh | Mozilla/5.0 | 200 28609
+https://www1.mbrace.or.jp/od2/K/202612/k261209.lzh | Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36 | 200 28609
+https://www1.mbrace.or.jp/od2/B/202612/b261204.lzh | Mozilla/5.0 | 200 30696
+https://www1.mbrace.or.jp/od2/B/202612/b261204.lzh | Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36 | 200 30696
+https://www.boatrace.jp/owpc/pc/race/racelist?rno=1&jcd=23&hd=20261210 | Mozilla/5.0 | 200 67798
+https://www.boatrace.jp/owpc/pc/race/racelist?rno=1&jcd=23&hd=20261210 | Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36 | 200 67798
+total 172
+drwxr-xr-x 2 runner runner  4096 Dec 10 03:42 .
+drwxr-xr-x 9 runner runner  4096 Dec 10 03:41 ..
+-rw-r--r-- 1 runner runner 27822 Dec 10 03:42 b261210.lzh
+-rw-r--r-- 1 runner runner 45934 Dec 10 03:41 bi_07_11.html
+-rw-r--r-- 1 runner runner 48472 Dec 10 03:41 bi_24_11.html
+-rw-r--r-- 1 runner runner  1032 Dec 10 03:42 mbrace.txt
+-rw-r--r-- 1 runner runner  2892 Dec 10 03:41 odds_probe.txt
+-rw-r--r-- 1 runner runner   164 Dec 10 03:41 official_time.txt
+-rw-r--r-- 1 runner runner  1059 Dec 10 03:41 p.py
+-rw-r--r-- 1 runner runner 13306 Dec 10 03:41 times.txt
+-rw-r--r-- 1 runner runner   843 Dec 10 03:41 times2.txt
+-rw-r--r-- 1 runner runner    68 Dec 10 03:41 times3.txt
