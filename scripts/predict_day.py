@@ -583,12 +583,21 @@ def main():
         for c in f2:
             if c not in d2: d2[c] = np.nan
         d2 = predict(d2, "post", M("post2"), f2, base=True)
+        try:   # 12/10: sumの上乗せ分 = 今の展示後AI − 「6艇ともsumがレース平均だったら」の展示後AI
+            d3 = d2.copy()
+            for c in ["sum_dev", "sm_in1", "sm_in2", "sum_sens_x", "sum_sens2_x", "v_sens_x"]:
+                if c in d3: d3[c] = 0.0
+            if "sum_rk" in d3: d3["sum_rk"] = 3.5
+            for tg in ["win", "top2", "top3"]: d3[f"_b_{tg}"] = pm[tg].predict(d3[PRE + POST_T], raw_score=True)
+            d2["post_win_ns"] = predict(d3, "post", M("post2"), f2, base=True)["post_win"].values
+        except Exception as e:  # noqa: BLE001
+            print("[WARN] sumの上乗せ:", e); d2["post_win_ns"] = np.nan
         for c in ["sum_sens2", "r_top_w", "v_top_w"]:
             if c not in d2: d2[c] = np.nan
         if "st_pred" not in d2: d2["st_pred"] = np.nan
-        df = df.merge(d2[KEY + ["boat", "post_win", "post_top2", "post_top3", "sum_sens2", "r_top_w", "v_top_w", "st_pred"]], on=KEY + ["boat"], how="left")
+        df = df.merge(d2[KEY + ["boat", "post_win", "post_top2", "post_top3", "sum_sens2", "r_top_w", "v_top_w", "st_pred", "post_win_ns"]], on=KEY + ["boat"], how="left")
     else:
-        for c in ["post_win", "post_top2", "post_top3", "st_pred"]: df[c] = np.nan
+        for c in ["post_win", "post_top2", "post_top3", "st_pred", "post_win_ns"]: df[c] = np.nan
     # 12/7: 展開AI(どの艇がどの決まり手で1着か。scripts/kimarite_ai.py)。展示があれば展示後、なければ展示前のモデル
     try:
         KF = json.load(open("models/kim_feats.json")); KN = ["逃げ", "差し", "まくり", "まくり差し", "抜き"]
@@ -627,6 +636,7 @@ def main():
                               pw=f("pre_win"), p2=f("pre_top2"), p3=f("pre_top3"), qw=f("post_win"), q2=f("post_top2"), q3=f("post_top3"),
                               tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
                               tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2)), ss=f("sum_sens2", 2), rtw=f("r_top_w", 3), vtw=f("v_top_w", 3),
+                              sd=(round(float(r["post_win"] - r["post_win_ns"]), 4) if r.get("post_win_ns") == r.get("post_win_ns") and r.get("post_win_ns") is not None and r.get("post_win") == r.get("post_win") else None),
                               fn=(int(r["f_now"]) if r.get("f_now") == r.get("f_now") and r.get("f_now") else None), sp=f("st_pred", 3),
                               ga=(f("rg_alert", 3) if (r.get("rg_alert_n") or 0) >= 5 else None), gn=(int(r["rg_alert_n"]) if (r.get("rg_alert_n") or 0) >= 5 else None), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))
         pw = {x["b"]: x["pw"] for x in boats}; qw = {x["b"]: x["qw"] for x in boats if x["qw"] is not None}
