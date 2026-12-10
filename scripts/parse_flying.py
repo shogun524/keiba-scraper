@@ -26,25 +26,26 @@ def parse_file(p):
     return out
 
 
-def recent(day, days=40):
-    """本番用: 前日から days 日前までの成績(K)をダウンロードして F を拾う(1日1回だけ。live/flying_日付.csv に残す)"""
-    import datetime as dt, urllib.request
-    cp = f"live/flying_{day:%Y%m%d}.csv"
-    if os.path.exists(cp): return pd.read_csv(cp)
+def recent(day, days=30):
+    """本番用: 前日から days 日前までの成績(K)をダウンロードして F を拾う。
+    結果は live/flying_日付.csv に残し、前日分が取れていなければ30分おきにだけ取り直す(毎回の更新を遅くしない)"""
+    import datetime as dt, time, urllib.request
+    cp = f"live/flying_{day:%Y%m%d}.csv"; y = day - dt.timedelta(days=1); yp = f"raw/K/{y:%Y}/k{y:%y%m%d}.lzh"
+    if os.path.exists(cp) and (os.path.exists(yp) or time.time() - os.path.getmtime(cp) < 1800):
+        return pd.read_csv(cp)
     out = []
     for i in range(1, days + 1):
         d = day - dt.timedelta(days=i); p = f"raw/K/{d:%Y}/k{d:%y%m%d}.lzh"
-        if not os.path.exists(p):
+        if not os.path.exists(p) and i <= 10:   # 手元に無い直近10日だけ取りに行く
             try:
-                b = urllib.request.urlopen(urllib.request.Request(f"https://www1.mbrace.or.jp/od2/K/{d:%Y%m}/k{d:%y%m%d}.lzh", headers={"User-Agent": "Mozilla/5.0"}), timeout=20).read()
-                if len(b) < 100 or b[:2] == b"<!": continue
-                os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
-            except Exception: continue
-        out += parse_file(p)
+                b = urllib.request.urlopen(urllib.request.Request(f"https://www1.mbrace.or.jp/od2/K/{d:%Y%m}/k{d:%y%m%d}.lzh", headers={"User-Agent": "Mozilla/5.0"}), timeout=6).read()
+                if len(b) > 100 and b[:2] != b"<!":
+                    os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
+            except Exception:
+                pass
+        if os.path.exists(p): out += parse_file(p)
     r = pd.DataFrame(out, columns=["date", "jcd", "rno", "boat", "toban", "kind", "st"])
-    y = day - dt.timedelta(days=1)
-    if os.path.exists(f"raw/K/{y:%Y}/k{y:%y%m%d}.lzh"):   # 前日の成績が出てからは1日1回だけ
-        os.makedirs("live", exist_ok=True); r.to_csv(cp, index=False)
+    os.makedirs("live", exist_ok=True); r.to_csv(cp, index=False)
     return r
 
 
