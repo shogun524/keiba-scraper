@@ -9,7 +9,7 @@ def read(p):
     lf = lhafile.Lhafile(p)
     return "".join(lf.read(n).decode("cp932", "replace") for n in lf.namelist())
 
-RB = re.compile(r"^([1-6]) (\d{4})(.{4})(\d{2})(.{2})(\d{2})([AB][12]) *(\d+\.\d\d) +(\d+\.\d\d) +(\d+\.\d\d) +(\d+\.\d\d) *(\d{1,3}) +(\d+\.\d\d) *(\d{1,3}) +(\d+\.\d\d)")
+RB = re.compile(r"^([1-6]) (\d{4})(.{4})(\d{2})(.{2})(\d{2})([AB][12]) *(\d{1,2}\.\d\d) *(100\.00|\d{1,2}\.\d\d) *(\d{1,2}\.\d\d) *(100\.00|\d{1,2}\.\d\d) *(\d{1,3}?) *(100\.00|\d{1,2}\.\d\d) *(\d{1,3}?) *(100\.00|\d{1,2}\.\d\d)")   # 12/11: 2率が100.00だとNOとくっつく(例 8100.00)
 def parse_b(txt, ymd):
     rows = []; jcd = None; rno = None; meta = {}
     for l in txt.split("\n"):
