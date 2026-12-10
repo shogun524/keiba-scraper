@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "<stdin>", line 2, in <module>
+  File "/home/runner/work/keiba-scraper/keiba-scraper/scripts/parse_mbrace.py", line 3, in <module>
+    import pandas as pd, lhafile
+ModuleNotFoundError: No module named 'pandas'
