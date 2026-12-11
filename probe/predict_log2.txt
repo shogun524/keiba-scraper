@@ -1,0 +1,9 @@
+TIME 締切 71.5s
+TIME 開催 0.9s
+TIME 展示 13.6s
+/home/runner/work/keiba-scraper/keiba-scraper/scripts/predict_day.py:663: Pandas4Warning: Starting with pandas version 4.0 all arguments of sum will be keyword-only.
+  kk = kk.div(kk.sum(1).groupby([df[k] for k in KEY]).transform("sum"), axis=0)
+TIME オッズ 37.8s
+TIME 結果 8.6s
+out_probe 156 races; 展示後あり 142
+exit 0
