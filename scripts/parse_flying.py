@@ -37,12 +37,10 @@ def recent(day, days=30):
     for i in range(1, days + 1):
         d = day - dt.timedelta(days=i); p = f"raw/K/{d:%Y}/k{d:%y%m%d}.lzh"
         if not os.path.exists(p) and i <= 10:   # 手元に無い直近10日だけ取りに行く
-            try:
-                b = urllib.request.urlopen(urllib.request.Request(f"https://www1.mbrace.or.jp/od2/K/{d:%Y%m}/k{d:%y%m%d}.lzh", headers={"User-Agent": "Mozilla/5.0"}), timeout=6).read()
-                if len(b) > 100 and b[:2] != b"<!":
-                    os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
-            except Exception:
-                pass
+            from predict_day import mb_get
+            b = mb_get(f"https://www1.mbrace.or.jp/od2/K/{d:%Y%m}/k{d:%y%m%d}.lzh", timeout=10)
+            if b and len(b) > 100 and b[:2] != b"<!":
+                os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
         if os.path.exists(p): out += parse_file(p)
     r = pd.DataFrame(out, columns=["date", "jcd", "rno", "boat", "toban", "kind", "st"])
     os.makedirs("live", exist_ok=True); r.to_csv(cp, index=False)

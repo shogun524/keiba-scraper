@@ -29,13 +29,27 @@ NAME = {1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜�
         13:"尼崎",14:"鳴門",15:"丸亀",16:"児島",17:"宮島",18:"徳山",19:"下関",20:"若松",21:"芦屋",22:"福岡",23:"唐津",24:"大村"}
 JST = dt.timezone(dt.timedelta(hours=9))
 
+def mb_get(url, timeout=40):
+    """12/11: mbrace は Python の urllib だと 403 になることがあるので curl で取る(だめなら urllib)"""
+    import subprocess
+    try:
+        r = subprocess.run(["curl", "-sfL", "--max-time", str(timeout), "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36", url], capture_output=True, timeout=timeout + 5)
+        if r.returncode == 0 and r.stdout: return r.stdout
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120", "Accept": "*/*"}), timeout=timeout).read()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def program(day):
     os.makedirs("live", exist_ok=True)
     p = f"raw/B/{day:%Y}/b{day:%y%m%d}.lzh"
     if not os.path.exists(p):
         url = f"https://www1.mbrace.or.jp/od2/B/{day:%Y%m}/b{day:%y%m%d}.lzh"
-        b = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read()
-        if len(b) < 100 or b[:2] == b"<!": raise SystemExit(f"番組表がまだ出ていません: {url}")
+        b = mb_get(url)
+        if not b or len(b) < 100 or b[:2] == b"<!": raise SystemExit(f"番組表がまだ出ていません: {url}")
         os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
     return pd.DataFrame(parse_b(read(p), f"{day:%Y%m%d}"))
 
