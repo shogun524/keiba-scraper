@@ -298,6 +298,7 @@ function venue(j, r){
   document.querySelectorAll('[data-tab]').forEach(function(a){ a.onclick = function(){ S.tab = a.dataset.tab; venue(j, R.r); }; });
   document.getElementById('vsel').onchange = function(){ var jj = +this.value; location.hash = 'j=' + jj + '&r=' + nearest(jj); };   // 場を選ぶと締切が一番近いレース
   var on = document.querySelector('.rtabs a.on'); if (on) on.scrollIntoView({inline:'center', block:'nearest'});
+  document.querySelectorAll('[data-ysall]').forEach(function(a){ a.onclick = function(){ S.ysAll = !S.ysAll; venue(j, R.r); }; });
   var ei = document.getElementById('entIn');
   if (ei) ei.onchange = function(){ var v = this.value.replace(/[^1-6]/g, ''); if (v && !entOk(R, v)) { var sm = this.parentNode.parentNode.querySelector('small'); sm.innerHTML = '<b style="color:#C9362F">艇番を1コースから順に、重ならないように' + R.boats.length + 'つ入れてください(例 132456)</b>'; return; }
     if (v == exOrd(R) || (!exOrd(R) && v == R.boats.map(function(x){ return x.b; }).join(''))) v = ''; setEnt(R, v); venue(j, R.r); };
@@ -604,6 +605,20 @@ function maeHtml(R){ var mv = R.boats.filter(function(x){ return x.ec != null &&
   if (!mv.length) return '';
   var ord = R.boats.filter(function(x){ return x.ec != null; }).sort(function(a,b){ return a.ec - b.ec; }).map(function(x){ return x.b; }).join('');
   return '<div class="box" style="border-color:#E8902A;background:#FFF7EC"><h3>⚠ 前付け・進入変化あり(スタ展 ' + ord.split('').join(' ') + ')</h3><p class="note" style="padding:0">展示後AIは、スタート展示どおりの進入で本番も走るとして予想しています(進入コース・前付けの有無もAIの材料)。展示前AIは枠なり想定です。過去、スタ展で枠なりでなかったレースのうち、本番もスタ展どおりの進入だったのは約64%。進入が読めないレースなので、点数は広めが無難です。上の「進入」に本番の並びを入れると、その並びで計算し直します。</p></div>'; }
+// 12/11: 予選突破理論(scripts/yosen.py)。節が始まる前の出走表から、この節で予選を突破する(準優か優勝戦に乗る)確率
+//   2026年の719節で確認: 突破しそうな人数ぶん上から選ぶと68.7%が突破(全国勝率の順だと67.1%)。
+//   意外な突破候補(勝率の順では圏外・AIでは圏内)は52%が突破(同じ勝率帯の全体は21%)、上位なのに危ない(勝率で上位半分・AIは50%未満)は39%(上位半分の全体は78%)
+function ysLab(Y, x){ if (!x) return ''; var k = Y.k; if (x[1] <= k && x[2] > k) return '<span class="tag" style="background:#1F6FB2;color:#fff">意外な突破候補</span>';
+  if (x[2] <= k / 2 && x[0] < .5) return '<span class="tag" style="background:#C9362F;color:#fff">上位なのに危ない</span>'; return ''; }
+function ysBox(R){ var Y = (D.ys || {})[R.j]; if (!Y || !R.boats.some(function(b){ return b.ys; })) return '';
+  var h = '<h2 class="sec">予選突破予想</h2><table class="t"><thead><tr><th>艇</th><th>レーサー</th><th>突破</th><th>節で</th><th>勝率順</th><th></th></tr></thead><tbody>';
+  R.boats.forEach(function(x){ var y = x.ys; h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td>' + (y ? '<td><b>' + pct(y[0], 0) + '</b></td><td>' + y[1] + '位</td><td>' + y[2] + '位</td><td>' + ysLab(Y, y) + '</td>' : '<td colspan="4">-</td>') + '</tr>'; });
+  h += '</tbody></table>';
+  if (S.ysAll) { h += '<table class="t" style="margin-top:6px"><thead><tr><th>順</th><th>レーサー</th><th>突破</th><th>勝率順</th><th></th></tr></thead><tbody>';
+    Y.top.forEach(function(z, i){ var y = [z[1], z[2], z[3]]; h += '<tr' + (i + 1 == Y.k ? ' style="border-bottom:3px solid #1F6FB2"' : '') + '><td>' + (i + 1) + '</td><td class="rc">' + z[4] + '</td><td>' + pct(z[1], 0) + '</td><td>' + z[3] + '位</td><td>' + ysLab(Y, y) + '</td></tr>'; });
+    h += '</tbody></table>'; }
+  return h + '<a class="btn ghost" data-ysall="1">' + (S.ysAll ? 'この節の全員を閉じる' : 'この節の全員(' + Y.n + '人)を見る') + '</a><p class="note">節の初日(' + Y.d0 + ')の出走表だけで、この節で予選を突破する(準優勝戦か優勝戦に乗る)確率。突破しそうなのは約' + Y.k + '人。材料は勝率・級別・モーター・節の中での順位・節のレベル・初日のレース・過去の予選突破率など。'
+    + '2026年の719節で確認: 突破しそうな人数ぶん上から選ぶと68.7%が突破(勝率の順だと67.1%)。<span style="color:#1F6FB2">意外な突破候補</span>(勝率の順では圏外・AIでは圏内)は52%が突破(同じ勝率帯の全体は21%)、<span style="color:#C9362F">上位なのに危ない</span>(勝率で上位半分・AIは50%未満)は39%しか突破しない(上位半分の全体は78%)。</p>'; }
 function pAI(R){
   var has = R.tri_post.length > 0, m = S.ai || (has ? 'post' : 'pre'); if (m == 'post' && !has) m = 'pre';
   var h = '<div class="seg"><a data-ai="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI</a><a data-ai="post" class="' + (m == 'post' ? 'on' : '') + (has ? '' : ' dis') + '">展示後AI' + (has ? '' : '(展示後に)') + '</a></div>';
@@ -619,6 +634,7 @@ function pAI(R){
       + (hasSP ? spCell(x) : '') + '<td><b>' + pct(Math.max(0, x[k[2]] - x[k[0]]), 0) + '</b></td><td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
   h += '</tbody></table>' + (m == 'post' && B.some(function(x){ return x.sd != null; }) ? '<p class="note"><b style="color:#1F6FB2">うちsum</b> = 展示後AIの1着率のうち、sum(展示タイム+周回+直線/まわり足)で上がった・下がった分(6艇ともsumがレース平均だったときとの差)。</p>' : '') + (hasSP ? '<p class="note">予測ST = 本番のスタートの予測(スタ展のST・その選手のふだんのST・本番でどれだけ遅れるか・F持ちかなどから。外れは平均0.05秒ほど)。赤=一番速い、黄=2番目。</p>' : '');
   if (m == 'post') h += sumPerf(R);   // 12/10: 選手ごとのsumの成績もAI予想タブに
+  h += ysBox(R);
   var fl = inFly(R);
   if (fl) h += '<div class="box" style="border-color:' + (fl == 2 ? '#C9362F' : '#F0B48F') + ';background:' + (fl == 2 ? '#FDECEB' : '#FFF7EC') + '"><h3>' + (fl == 2 ? '⚠ イン飛びやすい' : '△ イン飛び注意') + '</h3><p class="note" style="padding:0">' + (fl == 2 ? 'AIで1号艇が本命でない、または1着率35%未満。過去(2025〜26年)の同じ条件で1号艇の1着は約25%。' : 'AIで1号艇の1着率45%未満、2番手との差が小さい、または2着止まりになりやすい形。過去の同じ条件で1号艇の1着は約40%(全体は55%)。') + '</p></div>';
   var MM = manOf(R);

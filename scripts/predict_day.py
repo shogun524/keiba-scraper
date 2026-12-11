@@ -39,6 +39,38 @@ def program(day):
         os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
     return pd.DataFrame(parse_b(read(p), f"{day:%Y%m%d}"))
 
+def yosen_live(day, prog):
+    """12/11: 予選突破理論(scripts/yosen.py)。今日開催の各節について、節の初日の番組表から予選突破の確率を出す(1日1回だけ計算して live/ に残す)
+    → {場: {"d0": 初日, "k": 突破しそうな人数(確率の合計), "r": {登番: [確率, AIの順位, 勝率の順位, 名前]}}}"""
+    cp = f"live/yosen_{day:%Y%m%d}.json"
+    if os.path.exists(cp): return json.load(open(cp))
+    import yosen
+    m = lgb.Booster(model_file="models/yosen.txt")
+    H = pd.read_csv("snap/yosen_hist.csv"); HL = pd.read_csv("snap/yosen_hist_loc.csv")
+    out = {}
+    for jcd, g in prog.groupby("jcd"):
+        try:
+            t = str(g["title"].iloc[0]); mm = re.search(r"(\d+)日目", t); n = int(mm.group(1)) if mm else (1 if "初日" in t else None)
+            if not n: continue
+            d0 = day - dt.timedelta(days=n - 1)
+            P0 = g if n == 1 else program(d0)
+            P0 = P0[P0["jcd"].astype(int) == int(jcd)].copy()
+            if not len(P0): continue
+            for c in ["nat_win", "nat_2r", "loc_win", "loc_2r", "age", "bweight", "motor_2r", "boat_2r"]: P0[c] = pd.to_numeric(P0[c], errors="coerce")
+            X = yosen.build(P0)
+            X = X.drop(columns=[c for c in X.columns if c.startswith("hist")]).merge(H, on="toban", how="left").merge(HL[HL.jcd == int(jcd)].drop(columns="jcd"), on="toban", how="left")
+            for nm in ("hist", "hist_loc"):
+                X[nm + "_n"] = X[nm + "_n"].fillna(0); X[nm + "_rate"] = (X[nm + "_s"].fillna(0) + 2 * 0.35) / (X[nm + "_n"] + 2)
+            X["p"] = m.predict(X[yosen.FEATS]); X["rk_p"] = X["p"].rank(ascending=False, method="first")
+            nm = P0.drop_duplicates("toban").set_index("toban")["name"].to_dict()
+            out[str(int(jcd))] = {"d0": f"{d0:%m/%d}", "k": int(round(X["p"].sum())), "n": len(X),
+                                  "r": {str(int(r.toban)): [round(float(r.p), 3), int(r.rk_p), int(r.rk_nat), str(nm.get(r.toban, ""))] for r in X.itertuples()}}
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            print("[WARN] 予選突破:", jcd, e)
+    json.dump(out, open(cp, "w"), ensure_ascii=False)
+    return out
+
+
 def attach_snap(df):
     for name, keys in [("r", ["toban"]), ("rb", ["toban", "boat"]), ("rj", ["toban", "jcd"]), ("jb", ["jcd", "boat"])]:
         df = df.merge(pd.read_csv(f"snap/{name}.csv"), on=keys, how="left")
@@ -512,6 +544,9 @@ def main():
     day = dt.date.fromisoformat(sys.argv[1]); out = sys.argv[2] if len(sys.argv) > 2 else "site/boat"
     fetch = "--fetch" in sys.argv
     df = program(day)
+    try: YS = yosen_live(day, df.copy())
+    except Exception as e:  # noqa: BLE001
+        print("[WARN] 予選突破:", e); YS = {}
     df["jcd_i"] = df["jcd"]
     DL = deadlines_live(df, day, fetch); tick("締切")   # 当日の正しい締切時刻で上書き
     if DL:
@@ -637,6 +672,7 @@ def main():
                               tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
                               tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2)), ss=f("sum_sens2", 2), rtw=f("r_top_w", 3), vtw=f("v_top_w", 3),
                               sd=(round(float(r["post_win"] - r["post_win_ns"]), 4) if r.get("post_win_ns") == r.get("post_win_ns") and r.get("post_win_ns") is not None and r.get("post_win") == r.get("post_win") else None),
+                              ys=(((YS.get(str(int(r["jcd"]))) or {}).get("r") or {}).get(str(int(r["toban"]))) if r.get("toban") == r.get("toban") else None),
                               fn=(int(r["f_now"]) if r.get("f_now") == r.get("f_now") and r.get("f_now") else None), sp=f("st_pred", 3),
                               ga=(f("rg_alert", 3) if (r.get("rg_alert_n") or 0) >= 5 else None), gn=(int(r["rg_alert_n"]) if (r.get("rg_alert_n") or 0) >= 5 else None), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))
         pw = {x["b"]: x["pw"] for x in boats}; qw = {x["b"]: x["qw"] for x in boats if x["qw"] is not None}
@@ -666,7 +702,7 @@ def main():
         pass
     try: SLT = json.load(open("snap/slit_table.json"))   # 12/7: スリットアラート・展開シミュレーター用の過去の表
     except Exception: SLT = None
-    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races, lead=LEAD, leadc=LEADC, slit=SLT)
+    data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races, lead=LEAD, leadc=LEADC, slit=SLT, ys={k: {kk: v[kk] for kk in ("d0", "k", "n")} | {"top": sorted(([int(t)] + x for t, x in v["r"].items()), key=lambda z: -z[1])} for k, v in YS.items()})
     try:   # 12/9: 進入を入れ直したときの補正(scripts/entry_fit.py)。今日の場の「コース別の率」と係数
         CRJ = json.load(open("snap/course_rate.json")); data["cr"] = {k: v for k, v in CRJ["rate"].items() if int(k) in {x["j"] for x in races}}; data["cra"] = CRJ["a"]
     except Exception as e: print("[WARN] 進入の補正:", e)
