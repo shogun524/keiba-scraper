@@ -16,6 +16,7 @@ STF = ["ex_st", "ex_st_rk", "ex_st_dev", "r_st_v", "f_now", "f_days", "ex_course
 NEW_F = ["f_now", "f_days"]
 NEW_S = ["st_pred", "st_pred_rk", "st_pred_dev", "st_pred_in1"]
 NEW_A = ["rg_gap", "rg_alert", "rg_alert_x"]
+NEW_K = ["kd_rate", "kd_rank", "kd_gap", "kd_day", "kd_cran"]   # 12/11: 勝負駆け(scripts/kakedashi.py)
 
 
 def prior_mean(df, val, mask, name, k=5.0):
@@ -36,6 +37,12 @@ def prior_mean(df, val, mask, name, k=5.0):
 
 def main():
     f = TP.load(); f["ym"] = f["date"].astype(str).str[:6]
+    if os.path.exists("data/kakedashi_all.parquet"):
+        Kd = pd.read_parquet("data/kakedashi_all.parquet")
+        for c in ["date", "jcd", "rno", "boat"]: Kd[c] = Kd[c].astype(int)
+        f["_d"], f["_j"] = f["date"].astype(int), f["jcd"].astype(int)
+        f = f.merge(Kd.drop(columns=["toban", "meet", "d"]).rename(columns={"date": "_d", "jcd": "_j"}), on=["_d", "_j", "rno", "boat"], how="left").drop(columns=["_d", "_j"])
+        f["kd_gap_last"] = f["kd_gap"] * f["kd_last"]
     f = add_flying(f, pd.read_csv("data/flying.csv"))
     f["toban"] = f["toban"].astype(float)
     f["gap"] = f["st"] - f["ex_st"]; f["dev"] = f["st"] - f["r_st_v"]
@@ -71,7 +78,10 @@ def main():
     B = {}
     for nm, d in (("tr", tr), ("va", va), ("te", te)): B[nm] = {tg: BM[tg].predict(d[PRE + POST_T], raw_score=True) for tg in TG}
     res = {}; IT = {}
-    for name, feats in (("今のAI", base), ("+F持ち", base + NEW_F), ("+F持ち+ST予測", base + NEW_F + NEW_S), ("+F持ち+ST予測+行かない選手", base + NEW_F + NEW_S + NEW_A)):
+    VARS = (("今のAI", base), ("+F持ち", base + NEW_F), ("+F持ち+ST予測", base + NEW_F + NEW_S), ("+F持ち+ST予測+行かない選手", base + NEW_F + NEW_S + NEW_A))
+    if "--kd" in sys.argv:
+        base = [c for c in base if c not in NEW_K]; VARS = (("今のAI", base), ("+勝負駆け(今節の得点率)", base + NEW_K))
+    for name, feats in VARS:
         out = {}; IT[name] = {}
         for tg in TG:
             m = lgb.train(TP.P, lgb.Dataset(tr[feats], tr[tg], init_score=B["tr"][tg]), 3000, valid_sets=[lgb.Dataset(va[feats], va[tg], init_score=B["va"][tg])], callbacks=[lgb.early_stopping(100, verbose=False)])
@@ -85,7 +95,7 @@ def main():
         res[name] = out; print(name, {k: round(v, 4) for k, v in out.items()}, flush=True)
     te.to_parquet("data/st_eval.parquet")
     if "--save" in sys.argv:   # 本番用: 全期間で作り直して保存
-        name = "+F持ち+ST予測+行かない選手"; feats = base + NEW_F + NEW_S + NEW_A
+        name, feats = VARS[-1]
         for tg in TG:
             b = BM[tg].predict(f[PRE + POST_T], raw_score=True)
             mf = lgb.train(TP.P, lgb.Dataset(f[feats], f[tg], init_score=b), max(IT[name][tg], 20)); mf.save_model(f"models/post2_{tg}.txt")

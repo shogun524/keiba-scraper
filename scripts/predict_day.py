@@ -577,6 +577,22 @@ def main():
         print("[WARN] F・STのくせ:", e)
         for c in ["f_now", "f_days", "rg_gap", "rg_gap_n", "rg_alert", "rg_alert_n"]:
             if c not in df: df[c] = np.nan
+    # 12/11: 勝負駆け(今節の得点率。scripts/kakedashi.py)。前の日までの番組表と成績から(1日1回)
+    try:
+        import kakedashi, parse_flying
+        cp = f"live/kd_{day:%Y%m%d}.csv"
+        if os.path.exists(cp): KD = pd.read_csv(cp)
+        else:
+            parse_flying.recent(day)   # 直近の成績(K)をダウンロード
+            kf = lambda d: (f"raw/K/{d:%Y}/k{d:%y%m%d}.lzh" if os.path.exists(f"raw/K/{d:%Y}/k{d:%y%m%d}.lzh") else None)
+            KD = kakedashi.live(day, program(day), program, kf)
+            y = day - dt.timedelta(days=1)
+            if kf(y): KD.to_csv(cp, index=False)
+        df = df.drop(columns=[c for c in KD.columns if c not in ("jcd", "toban") and c in df])
+        KD["jcd"] = KD["jcd"].astype(int); df["_j"] = df["jcd"].astype(int)
+        df = df.merge(KD.rename(columns={"jcd": "_j"}), on=["_j", "toban"], how="left").drop(columns="_j")
+    except Exception as e:  # noqa: BLE001
+        print("[WARN] 勝負駆け:", e)
     has = df.groupby(KEY)["tenji"].transform(lambda x: x.notna().sum() >= 5)
     d2 = df[has].copy()
     if len(d2):
@@ -672,6 +688,7 @@ def main():
                               tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
                               tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2)), ss=f("sum_sens2", 2), rtw=f("r_top_w", 3), vtw=f("v_top_w", 3),
                               sd=(round(float(r["post_win"] - r["post_win_ns"]), 4) if r.get("post_win_ns") == r.get("post_win_ns") and r.get("post_win_ns") is not None and r.get("post_win") == r.get("post_win") else None),
+                              kd=([round(float(r["kd_rate"]), 2), int(r["kd_rank"]), round(float(r["kd_gap"]), 2) if r.get("kd_gap") == r.get("kd_gap") else None] if r.get("kd_rate") == r.get("kd_rate") and r.get("kd_rate") is not None else None),
                               ys=(((YS.get(str(int(r["jcd"]))) or {}).get("r") or {}).get(str(int(r["toban"]))) if r.get("toban") == r.get("toban") else None),
                               fn=(int(r["f_now"]) if r.get("f_now") == r.get("f_now") and r.get("f_now") else None), sp=f("st_pred", 3),
                               ga=(f("rg_alert", 3) if (r.get("rg_alert_n") or 0) >= 5 else None), gn=(int(r["rg_alert_n"]) if (r.get("rg_alert_n") or 0) >= 5 else None), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))

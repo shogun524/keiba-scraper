@@ -611,9 +611,11 @@ function maeHtml(R){ var mv = R.boats.filter(function(x){ return x.ec != null &&
 function ysLab(Y, x){ if (!x) return ''; var k = Y.k; if (x[1] <= k && x[2] > k) return '<span class="tag" style="background:#1F6FB2;color:#fff">意外な突破候補</span>';
   if (x[2] <= k / 2 && x[0] < .5) return '<span class="tag" style="background:#C9362F;color:#fff">上位なのに危ない</span>'; return ''; }
 function ysBox(R){ var Y = (D.ys || {})[R.j]; if (!Y || !R.boats.some(function(b){ return b.ys; })) return '';
-  var h = '<h2 class="sec">予選突破予想</h2><table class="t"><thead><tr><th>艇</th><th>レーサー</th><th>突破</th><th>節で</th><th>勝率順</th><th></th></tr></thead><tbody>';
-  R.boats.forEach(function(x){ var y = x.ys; h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td>' + (y ? '<td><b>' + pct(y[0], 0) + '</b></td><td>' + y[1] + '位</td><td>' + y[2] + '位</td><td>' + ysLab(Y, y) + '</td>' : '<td colspan="4">-</td>') + '</tr>'; });
-  h += '</tbody></table>';
+  var hasK = R.boats.some(function(x){ return x.kd; });
+  var h = '<h2 class="sec">予選突破予想</h2><table class="t"><thead><tr><th>艇</th><th>レーサー</th><th>突破</th><th>節で</th><th>勝率順</th>' + (hasK ? '<th>今節の<br>得点率</th>' : '') + '<th></th></tr></thead><tbody>';
+  R.boats.forEach(function(x){ var y = x.ys, k = x.kd; h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td>' + (y ? '<td><b>' + pct(y[0], 0) + '</b></td><td>' + y[1] + '位</td><td>' + y[2] + '位</td>' : '<td colspan="3">-</td>')
+    + (hasK ? '<td style="line-height:1.2">' + (k ? k[0].toFixed(2) + '<br><small style="color:' + (k[2] == null ? '#888' : k[2] >= 0 ? '#1F6FB2' : '#C9362F') + '">' + k[1] + '位' + (k[2] == null ? '' : ' ' + (k[2] >= 0 ? '+' : '') + k[2].toFixed(2)) + '</small>' : '-') + '</td>' : '') + '<td>' + (y ? ysLab(Y, y) : '') + '</td></tr>'; });
+  h += '</tbody></table>' + (hasK ? '<p class="note"><b>今節の得点率</b> = 前の日までの予選の得点(1着10・2着8・3着6・4着4・5着2・6着1)÷走った数。下は節の中の順位と、突破のボーダー(18位)との差。<b>AIにも入れています</b>: 2026年で、ボーダーより大きく上の選手は勝ちやすく、大きく下(突破が苦しい)選手は勝ちにくい傾向があり、入れると1着率の外れ具合が 1.1452→1.1444(予選の途中の日は 1.1773→1.1755)。ボーダーぎりぎりの「勝負駆け」は、AIの見込みどおりで上乗せはありませんでした。</p>' : '');
   if (S.ysAll) { h += '<table class="t" style="margin-top:6px"><thead><tr><th>順</th><th>レーサー</th><th>突破</th><th>勝率順</th><th></th></tr></thead><tbody>';
     Y.top.forEach(function(z, i){ var y = [z[1], z[2], z[3]]; h += '<tr' + (i + 1 == Y.k ? ' style="border-bottom:3px solid #1F6FB2"' : '') + '><td>' + (i + 1) + '</td><td class="rc">' + z[4] + '</td><td>' + pct(z[1], 0) + '</td><td>' + z[3] + '位</td><td>' + ysLab(Y, y) + '</td></tr>'; });
     h += '</tbody></table>'; }
