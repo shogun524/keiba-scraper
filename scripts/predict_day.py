@@ -734,6 +734,9 @@ def main():
     try: SLT = json.load(open("snap/slit_table.json"))   # 12/7: スリットアラート・展開シミュレーター用の過去の表
     except Exception: SLT = None
     data = dict(date=f"{day:%Y-%m-%d}", updated=dt.datetime.now(JST).strftime("%m/%d %H:%M"), tv=tv, races=races, lead=LEAD, leadc=LEADC, slit=SLT, ys={k: {kk: v[kk] for kk in ("d0", "k", "n")} | {"top": sorted(([int(t)] + x for t, x in v["r"].items()), key=lambda z: -z[1])} for k, v in YS.items()})
+    try:   # 12/12: 頭候補の補正表(scripts/head_cand.py)
+        data["hs"] = json.load(open("snap/head_stats.json"))
+    except Exception as e: print("[WARN] 頭候補:", e)
     try:   # 12/9: 進入を入れ直したときの補正(scripts/entry_fit.py)。今日の場の「コース別の率」と係数
         CRJ = json.load(open("snap/course_rate.json")); data["cr"] = {k: v for k, v in CRJ["rate"].items() if int(k) in {x["j"] for x in races}}; data["cra"] = CRJ["a"]
     except Exception as e: print("[WARN] 進入の補正:", e)
