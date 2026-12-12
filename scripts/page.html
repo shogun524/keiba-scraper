@@ -562,7 +562,20 @@ function ksBox(R){ var L = ksOf(R); if (!L) return '';
   var h = '<h2 class="sec">新加速タイム風(エンジンパワー)</h2><table class="t"><thead><tr><th>艇</th><th>レーサー</th><th>展示</th><th>中間速<br><small>一周</small></th><th>出足<br><small>まわり足</small></th><th>伸び<br><small>直線</small></th><th>エンジン<br>パワー</th></tr></thead><tbody>';
   L.forEach(function(o){ h += '<tr><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td class="rc"><b>' + o.x.nm + '</b></td>' + cell(o.z0) + cell(o.z1) + cell(o.z2) + cell(o.z3)
     + '<td style="' + (o.rk == 1 ? 'background:#C9362F;color:#fff;font-weight:800' : o.rk == 2 ? 'background:#F4B6B1;font-weight:700' : '') + '">' + o.pw.toFixed(0) + '<small> ' + o.rk + '位</small></td></tr>'; });
-  return h + '</tbody></table><p class="note">数字は「6艇の中でどれだけ速いか」(＋が速い。赤ほど良い)。1号艇は周回展示で引き波がないので、一周・まわり足は1号艇の有利ぶんを引いてあります。エンジンパワーは平均70。'
+  // 12/12: 買い方(2026年・学習に使っていない約5万レースで確かめた)
+  var od = L.slice().sort(function(a, b){ return a.rk - b.rk; }), P = od.map(function(o){ return o.x.b; }), c1 = crsOf(R, od[0].x) == 1;
+  var tk = c1 ? [[P[0], P[1], P[2]], [P[0], P[1], P[3]], [P[0], P[2], P[1]], [P[0], P[2], P[3]], [P[0], P[3], P[1]], [P[0], P[3], P[2]]] : null;
+  var bx = P.slice(0, 3).slice().sort(function(a, b){ return a - b; });
+  h += '</tbody></table><div class="box" style="margin-top:8px;border-left:4px solid ' + (c1 ? '#C9362F' : '#888') + '"><b>新加速タイム風の買い方</b>'
+    + (c1 ? '<div style="margin-top:6px"><span class="tag" style="background:#C9362F;color:#fff">買い</span> パワー1位が1コース → <b>3連単 ' + P[0] + '-' + [P[1], P[2], P[3]].join('') + '-' + [P[1], P[2], P[3]].join('') + '</b>(6点)<br><small>' + tk.map(function(t){ return t.join('-'); }).join(' / ') + '</small></div>'
+          : '<div style="margin-top:6px"><span class="tag" style="background:#888;color:#fff">見送り</span> パワー1位が1コースではない(1コースの艇はパワー' + (L.filter(function(o){ return crsOf(R, o.x) == 1; })[0] || {rk:'-'}).rk + '位)</div>')
+    + '<div style="margin-top:4px">ほかに: 上位3艇の<b>3連複 ' + bx.join('=') + '</b>(1点)</div>'
+    + '<p class="note" style="padding:4px 0 0">2026年(学習に使っていない約5万レース)で確かめた成績:<br>'
+    + '・パワー1位が1コースのとき 1-(2〜4位)-(2〜4位) 6点: 全レースの約17% ・ 的中27% ・ 回収 1〜6月75%・7〜12月83%<br>'
+    + '・上位3艇の3連複1点: 的中10% ・ 回収77%<br>'
+    + '・上位3艇の3連単ボックス6点: 的中10% ・ 回収71〜74% / パワー1位が外のとき1位を頭: 的中5% ・ 回収65〜67%(外の艇を頭にするのはおすすめしません)<br>'
+    + 'どれも回収100%は超えません。当てる目安として使ってください。</p></div>';
+  return h + '<p class="note">数字は「6艇の中でどれだけ速いか」(＋が速い。赤ほど良い)。1号艇は周回展示で引き波がないので、一周・まわり足は1号艇の有利ぶんを引いてあります。エンジンパワーは平均70。'
     + '元の「新加速タイム」(三吉功明さん考案)の計算式は公開されていないので、考え方だけをまねて、重みはこのサイトの過去データ(2025年)で決めました。2026年(学習に使っていない)で確かめると、エンジンパワー1位の艇は同じコースの平均より1着が多い(1コース: 1位68%・6位42%、3コース: 1位21%・6位7%)。ただしAI予想にはこれらのタイムがもう入っているので、AIの1着率と別に足すものではありません。</p>'; }
 function pTen(R){
   if (!RC) { loadRacers(function(){ if (S.tab == 'ten') { var P = document.getElementById('pane'); if (P) { P.innerHTML = pTen(R); bind(R); } } }); return '<div class="empty">読み込み中…</div>'; }
