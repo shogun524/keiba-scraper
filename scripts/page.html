@@ -126,7 +126,7 @@
 </head>
 <body>
 <header class="top"><div class="logo">BOAT AI<small>ボートレースAI予想</small></div>
-<nav class="gnav"><a href="#" id="nTop">トップ</a><a href="#list" id="nList" style="display:none"></a><a href="#in1" id="nIn1">危ない1号艇</a><a href="#results" id="nRes">レース結果</a><a id="nUpd" style="margin-left:auto;cursor:pointer">↻ 更新<small id="updAt" style="margin-left:4px;color:#888;font-weight:400"></small></a></nav></header>
+<nav class="gnav"><a href="#" id="nTop">トップ</a><a href="#list" id="nList" style="display:none"></a><a href="#in1" id="nIn1">危ない1号艇</a><a href="#ana" id="nAna">穴党</a><a href="#results" id="nRes">レース結果</a><a id="nUpd" style="margin-left:auto;cursor:pointer">↻ 更新<small id="updAt" style="margin-left:4px;color:#888;font-weight:400"></small></a></nav></header>
 <main id="app"></main>
 <div id="sheet"></div>
 <script>
@@ -230,9 +230,9 @@ function resBox(R, bt, tks, nobtn){
     + (nobtn ? '' : '<button class="btn ghost" data-addmemo="' + bt + '|' + tks.join(',') + '">買い目メモに入れる</button>'); }
 // ---- 画面の切り替え
 function route(){ var h = location.hash.slice(1), q = {}; h.split('&').forEach(function(kv){ var a = kv.split('='); if (a[0]) q[a[0]] = decodeURIComponent(a[1]||''); });
-  document.getElementById('nTop').className = !h ? 'on' : ''; document.getElementById('nList').className = h == 'list' ? 'on' : ''; document.getElementById('nRes').className = h == 'results' ? 'on' : ''; document.getElementById('nIn1').className = h == 'in1' ? 'on' : '';
+  document.getElementById('nTop').className = !h ? 'on' : ''; document.getElementById('nList').className = h == 'list' ? 'on' : ''; document.getElementById('nRes').className = h == 'results' ? 'on' : ''; document.getElementById('nIn1').className = h == 'in1' ? 'on' : ''; document.getElementById('nAna').className = h == 'ana' ? 'on' : '';
   if (q.t) S.tab = q.t;
-  if (q.j) venue(+q.j, +(q.r || 0)); else if (h == 'list') listPage(); else if (h == 'results') resultsPage(); else if (h == 'in1') in1Page(); else topPage(); }
+  if (q.j) venue(+q.j, +(q.r || 0)); else if (h == 'list') listPage(); else if (h == 'results') resultsPage(); else if (h == 'in1') in1Page(); else if (h == 'ana') anaPage(); else topPage(); }
 function upcoming(){ var t = nowHM(); return D.races.filter(function(r){ return (r.dl||'') >= t; }).sort(function(a,b){ return a.dl < b.dl ? -1 : a.dl > b.dl ? 1 : a.j - b.j; }); }
 // 1号艇が飛びやすいかの目印(AIの数字だけで判定)。2025〜26年の約10.6万レースで確認:
 //   強(1号艇がAIの1位でない か 1着率35%未満)…全体の15%・1号艇の実際の1着率25%
@@ -288,6 +288,37 @@ function in1Of(R){ var b = R.boats.filter(function(x){ return x.b == 1; })[0]; i
   var fb = b; if (o) { var mo = null; Object.keys(o).forEach(function(k){ if (o[k] > 0 && (mo == null || o[k] < o[mo])) mo = k; }); if (mo) fb = R.boats.filter(function(x){ return x.b == +mo; })[0] || b; }
   var fp = w[fb.b], favLose = /^A/.test(fb.cls || '') && fp != null && fp < 0.45;
   return {b:b, p:p, weak:weak, q:q, o1:o1, fav1:fav1, over:over, fb:fb, fp:fp, favLose:favLose, fo:o && o[String(fb.b)]}; }
+// 12/13: 穴党の買い方。1号艇がA級なのにAIの1着率が50%未満のレースで、1号艇を切って(どこにも入れない)3連単をAIの確率の高い順に12点。
+//   合成オッズ(1÷Σ(1/オッズ))が3倍未満なら、AIの確率の低い目から外して3倍以上にする(3点未満になるなら見送り)。
+//   2026年(学習に使っていない)約2900レース: 的中 1〜6月14.8%・7〜12月12.7%、回収 98%・91%。
+//   ほかの切り方は悪かった: 人気(AI1位)が2〜6号艇のA級で1着率50%未満のとき、その艇を切って12点 → 回収70%。1号艇A級で1着率60%未満まで広げる → 73〜78%。
+function anaOf(R){ var b1 = R.boats.filter(function(x){ return x.b == 1; })[0]; if (!b1 || !/^A/.test(b1.cls || '')) return null;
+  var w = W(R), p1 = w[1]; if (p1 == null || p1 >= 0.5) return null;
+  var P = probs(R, '3t'), L = Object.keys(P).filter(function(k){ return k.split('-').indexOf('1') < 0; }).sort(function(a, b){ return P[b] - P[a]; }).slice(0, 12);
+  var syn = function(T){ var inv = 0, ok = true; T.forEach(function(k){ var o = oddsOf(R, '3t', k); if (o > 0) inv += 1 / o; else ok = false; }); return ok && inv > 0 ? 1 / inv : null; };
+  var sy = syn(L), cut = 0;
+  while (sy != null && sy < 3 && L.length > 3) { L.pop(); cut++; sy = syn(L); }
+  var hit = L.reduce(function(a, k){ return a + P[k]; }, 0);
+  return {b1:b1, p1:p1, L:L, syn:sy, cut:cut, hit:hit, skip:sy != null && sy < 3}; }
+function anaRes(R, A){ var X = R.res; if (!X || !X.order || X.order.length < 3) return '-'; var k = X.order.slice(0, 3).map(function(z){ return z.b; }).join('-');
+  return A.L.indexOf(k) >= 0 ? '<b style="color:#C9362F">的中 ' + k + '</b>' + (function(){ var q = (X.pay || []).filter(function(x){ return x.bt == '3連単'; })[0]; return q ? '<br>' + yen(q.y || q.yen || q.v) : ''; })() : '<span style="color:#888">' + k + '</span>'; }
+function anaPage(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, A:anaOf(R)}; }).filter(function(z){ return z.A; });
+  L.sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : a.R.dl > b.R.dl ? 1 : a.R.j - b.R.j; });
+  var h = '<h2 class="sec">穴党の買い方: 1号艇を切る(' + L.length + 'レース)</h2>'
+    + '<p class="note" style="padding-top:0"><b>条件</b>: 1号艇がA級なのに、AIの1着率が50%未満。<b>買い方</b>: 1号艇をどこにも入れず、3連単をAIの確率が高い順に12点。合成オッズが3倍未満なら、確率の低い目から外して3倍以上にします(3点未満になるなら見送り)。<br>'
+    + '2026年(学習に使っていない約2900レース・1日8レースほど)で確かめると、<b>的中13〜15%・回収91〜98%</b>(1〜6月 14.8%・98%、7〜12月 12.7%・91%)。<br>'
+    + '試してだめだったもの: 2〜6号艇のA級が人気(AIの1位)で1着率50%未満のとき、その艇を切る → 回収70%。条件を1着率60%未満まで広げる → 73〜78%。点数を20点・30点に広げる → 78〜86%(広げるほど下がる)。なので、切るのは1号艇だけ・12点にしています。</p>';
+  if (!L.length) h += '<div class="empty">今日は当たるレースがありません</div>';
+  L.forEach(function(z){ var R = z.R, A = z.A, past = (R.dl||'') < t;
+    h += '<div class="box" style="margin:8px 0;' + (past ? 'opacity:.6' : '') + '"><div style="display:flex;justify-content:space-between;align-items:baseline"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl || '') + ' ' + R.v + ' ' + R.r + 'R</b></a>'
+      + '<span>' + flyTag(R) + '</span></div>'
+      + '<div style="margin-top:4px">1号艇 ' + A.b1.nm + '<span class="cl ' + A.b1.cls + '">' + A.b1.cls + '</span> ・ AIの1着率 <b>' + pct(A.p1, 0) + '</b> → <b style="color:#C9362F">1号艇を切る</b></div>'
+      + (A.skip ? '<div style="margin-top:4px"><span class="tag" style="background:#888;color:#fff">見送り</span> 合成オッズが3倍に届かない</div>'
+         : '<div style="margin-top:6px;font-size:1.02rem;line-height:1.7"><b>3連単 ' + A.L.length + '点</b>: ' + A.L.map(md).join(' ') + '</div>'
+           + '<div style="margin-top:2px"><small>合成オッズ ' + (A.syn != null ? '<b>' + A.syn.toFixed(1) + '倍</b>' + (A.cut ? '(3倍にするため' + A.cut + '点外した)' : '') : 'オッズ前') + ' ・ AIの当たる見込み ' + pct(A.hit, 0) + '</small></div>')
+      + '<div style="margin-top:4px">結果: ' + anaRes(R, A) + '</div></div>'; });
+  h += '<p class="note">更新 ' + D.updated + '。オッズは締切60分前から入ります。</p>';
+  document.getElementById('app').innerHTML = h; }
 function in1Res(R){ var X = R.res; if (!X || !X.order || !X.order[0]) return '-'; var o = X.order.filter(function(z){ return z.b == 1; })[0], w = X.order[0].b;
   return w == 1 ? '<b style="color:#1F6FB2">1号艇1着</b>' : '<b style="color:#C9362F">' + sq(w) + '1着</b><br><small>1号艇' + ((o || {}).f || '-') + '着</small>'; }
 function in1Page(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, I:in1Of(R)}; }).filter(function(z){ return z.I && (z.I.weak || z.I.favLose); });
