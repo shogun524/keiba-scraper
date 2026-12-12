@@ -57,9 +57,10 @@ def main():
                     h = ""; time.sleep(3 + 3 * k)
             for c, o in parse(h).items():
                 w.writerow([x.date, x.jcd, x.rno, c, o])
+            f.flush()
             if i % 200 == 0:
                 print(i, len(r), flush=True)
-            time.sleep(0.3)
+            time.sleep(0.1)
 
 
 if __name__ == "__main__":
