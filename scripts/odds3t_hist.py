@@ -41,10 +41,10 @@ def parse(html):
 
 def main():
     part, n, outp = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
-    r = pd.read_csv("data/result.csv", usecols=["date", "jcd", "rno"]).drop_duplicates()
-    r = r[r.date >= 20260101]
-    days = sorted(r.date.unique())[::4]
-    r = r[r.date.isin(days)].sort_values(["date", "jcd", "rno"]).reset_index(drop=True)
+    r = pd.read_csv("snap/odds_targets.csv")   # data/ はリポジトリに無いので、対象レースの表を snap/ に置く
+
+
+    r = r.reset_index(drop=True)
     r = r.iloc[part::n]
     with open(outp, "w", newline="") as f:
         w = csv.writer(f); w.writerow(["date", "jcd", "rno", "combo", "odds"])
