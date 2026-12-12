@@ -325,7 +325,7 @@ function anaPage(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, A
       + '<span>' + flyTag(R) + '</span></div>'
       + '<div style="margin-top:4px">' + (A.kind == 'A' ? '<span class="tag" style="background:#C9362F;color:#fff">A</span> ' : '<span class="tag" style="background:#888;color:#fff">B</span> ') + sq(A.cutB.b) + ' ' + A.cutB.nm + '<span class="cl ' + A.cutB.cls + '">' + A.cutB.cls + '</span> ・ 人気(1着) ' + (A.m1 != null ? pct(A.m1, 0) : 'オッズ前') + ' ・ AIの1着率 <b>' + pct(A.p1, 0) + '</b> → <b style="color:#C9362F">' + A.cutB.b + '号艇を切る</b></div>'
       + (A.skip ? '<div style="margin-top:4px"><span class="tag" style="background:#888;color:#fff">見送り</span> 合成オッズが3倍に届かない</div>'
-         : '<div style="margin-top:6px;font-size:1.02rem;line-height:1.7"><b>3連単 ' + A.L.length + '点</b>: ' + A.L.map(md).join(' ') + '</div>'
+         : '<div style="margin-top:6px;font-size:1.02rem;line-height:1.7"><b>3連単 ' + A.L.length + '点</b>: ' + A.L.map(function(k){ return '<b style="white-space:nowrap">' + k + '</b>'; }).join(' &nbsp;') + '</div>'
            + '<div style="margin-top:2px"><small>合成オッズ ' + (A.syn != null ? '<b>' + A.syn.toFixed(1) + '倍</b>' : 'オッズ前') + ' ・ AIの当たる見込み ' + pct(A.hit, 0) + '</small></div>')
       + '<div style="margin-top:4px">結果: ' + anaRes(R, A) + '</div></div>'; });
   h += '<p class="note">更新 ' + D.updated + '。オッズは締切60分前から入ります。</p>';
