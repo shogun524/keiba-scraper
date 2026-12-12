@@ -30,7 +30,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {path: art, pattern: 'o3t-*', merge-multiple: true}
       - run: |
-          python3 -c "
+          pip install -q pandas && python3 -c "
           import pandas as pd, glob
           d = pd.concat([pd.read_csv(f) for f in glob.glob('art/*.csv')]); d.to_csv('snap/odds3t_hist.csv.gz', index=False, compression='gzip'); print(len(d))"
           git config user.name "github-actions[bot]"; git config user.email "github-actions[bot]@users.noreply.github.com"

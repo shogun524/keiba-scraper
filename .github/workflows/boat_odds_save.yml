@@ -1,0 +1,21 @@
+name: ボートレース 過去の3連単オッズを保存
+on:
+  push:
+    branches: [boat]
+    paths: ["odds_save_go.txt"]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: art, pattern: 'o3t-*', merge-multiple: true, run-id: '49005598182', github-token: '${{ secrets.GITHUB_TOKEN }}'}
+      - run: |
+          head -1 $(ls art/*.csv | head -1) > all.csv; for f in art/*.csv; do tail -n +2 "$f" >> all.csv; done; wc -l all.csv
+          gzip -c all.csv > snap/odds3t_hist.csv.gz
+          git config user.name "github-actions[bot]"; git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add snap/odds3t_hist.csv.gz; git commit -qm "過去の3連単オッズ" || exit 0
+          for i in 1 2 3; do git pull --rebase -q origin boat && git push -q origin HEAD:boat && break; sleep 5; done
