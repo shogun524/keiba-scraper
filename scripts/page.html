@@ -292,34 +292,41 @@ function in1Of(R){ var b = R.boats.filter(function(x){ return x.b == 1; })[0]; i
 function mktOf(R){ var o = R.od && R.od['3t']; if (!o || Object.keys(o).length < 60) return null; var w = {}, t3 = {}, S = 0;
   Object.keys(o).forEach(function(k){ var v = Array.isArray(o[k]) ? o[k][0] : o[k]; if (!(v > 0)) return; var c = k.split('-'), q = 1 / v; S += q; w[c[0]] = (w[c[0]] || 0) + q; c.forEach(function(x){ t3[x] = (t3[x] || 0) + q; }); });
   if (!S) return null; Object.keys(w).forEach(function(k){ w[k] /= S; }); Object.keys(t3).forEach(function(k){ t3[k] /= S; }); return {w:w, t3:t3}; }
-// 12/13: 穴党の買い方。1号艇がA級なのにAIの1着率が50%未満のレースで、1号艇を切って(どこにも入れない)3連単をAIの確率の高い順に12点。
-//   合成オッズ(1÷Σ(1/オッズ))が3倍未満なら、AIの確率の低い目から外して3倍以上にする(3点未満になるなら見送り)。
-//   2026年(学習に使っていない)約2900レース: 的中 1〜6月14.8%・7〜12月12.7%、回収 98%・91%。
-//   ほかの切り方は悪かった: 人気(AI1位)が2〜6号艇のA級で1着率50%未満のとき、その艇を切って12点 → 回収70%。1号艇A級で1着率60%未満まで広げる → 73〜78%。
-function anaOf(R){ var b1 = R.boats.filter(function(x){ return x.b == 1; })[0]; if (!b1 || !/^A/.test(b1.cls || '')) return null;
-  var w = W(R), p1 = w[1]; if (p1 == null || p1 >= 0.5) return null;
-  var P = probs(R, '3t'), L = Object.keys(P).filter(function(k){ return k.split('-').indexOf('1') < 0; }).sort(function(a, b){ return P[b] - P[a]; }).slice(0, 12);
-  var syn = function(T){ var inv = 0, ok = true; T.forEach(function(k){ var o = oddsOf(R, '3t', k); if (o > 0) inv += 1 / o; else ok = false; }); return ok && inv > 0 ? 1 / inv : null; };
-  var sy = syn(L), cut = 0;
-  while (sy != null && sy < 3 && L.length > 3) { L.pop(); cut++; sy = syn(L); }
-  var hit = L.reduce(function(a, k){ return a + P[k]; }, 0);
-  return {b1:b1, p1:p1, L:L, syn:sy, cut:cut, hit:hit, skip:sy != null && sy < 3}; }
+// 12/13: 穴党の買い方(人気は3連単のオッズから)。2026年の過去の3連単の最終オッズ(43日分・6144レース)で確かめた。
+//   (A) 外の人気A級を切る: 3連単で1着の人気が一番の艇が2〜6号艇のA級で、AIの1着率がその人気の0.75倍以下 → その艇を切り、
+//       3連単を「AIの確率×オッズ」の高い順に12点(合成オッズが3倍を切る目は飛ばす)。1〜6月 126レース 的中15%・回収125%、7〜12月 137レース 的中7%・回収127%。
+//       こういう艇は実際に人気ほど来ない(1着: 人気41%→実際35%、≦0.6倍なら37%→26%)。ただしレース数が少なく、まだ確かめている途中。
+//   (B) 1号艇A級でAIの1着率50%未満 → 1号艇を切って、AIの確率の高い順に12点(合成3倍を切る目は飛ばす)。過去オッズで 回収71%(1〜6月)・112%(7〜12月)とぶれる。
+//       1号艇はそもそも人気より来ている(人気69%→実際72%)ので、1号艇を切るのは(A)より分が悪い。
+function anaPick(R, cut, ord){ var P = probs(R, '3t'), K = Object.keys(P).filter(function(k){ return k.split('-').indexOf(String(cut)) < 0; });
+  var od = function(k){ return oddsOf(R, '3t', k); }, has = K.some(function(k){ return od(k) > 0; });
+  K.sort(function(a, b){ return ord == 'ev' && has ? (P[b] * (od(b) || 0)) - (P[a] * (od(a) || 0)) : P[b] - P[a]; });
+  var L = [], inv = 0;
+  K.forEach(function(k){ if (L.length >= 12) return; var o = od(k); if (has) { if (!(o > 0)) return; if (1 / (inv + 1 / o) < 3) return; inv += 1 / o; } L.push(k); });
+  return {L:L, syn:has && inv > 0 ? 1 / inv : null, hit:L.reduce(function(a, k){ return a + P[k]; }, 0)}; }
+function anaOf(R){ var w = W(R), MK = mktOf(R);
+  if (MK) { var f = null; Object.keys(MK.w).forEach(function(k){ if (f == null || MK.w[k] > MK.w[f]) f = k; }); var fb = R.boats.filter(function(x){ return x.b == +f; })[0];
+    if (fb && fb.b != 1 && /^A/.test(fb.cls || '') && w[fb.b] != null && w[fb.b] / MK.w[f] <= 0.75) { var X = anaPick(R, fb.b, 'ev'); return {kind:'A', cutB:fb, p1:w[fb.b], m1:MK.w[f], L:X.L, syn:X.syn, hit:X.hit, skip:!X.L.length}; } }
+  var b1 = R.boats.filter(function(x){ return x.b == 1; })[0]; if (!b1 || !/^A/.test(b1.cls || '')) return null;
+  var p1 = w[1]; if (p1 == null || p1 >= 0.5) return null;
+  var Y = anaPick(R, 1, 'ai'); return {kind:'B', cutB:b1, p1:p1, m1:MK ? MK.w['1'] : null, L:Y.L, syn:Y.syn, hit:Y.hit, skip:!Y.L.length, b1:b1}; }
 function anaRes(R, A){ var X = R.res; if (!X || !X.order || X.order.length < 3) return '-'; var k = X.order.slice(0, 3).map(function(z){ return z.b; }).join('-');
   return A.L.indexOf(k) >= 0 ? '<b style="color:#C9362F">的中 ' + k + '</b>' + (function(){ var q = (X.pay || []).filter(function(x){ return x.bt == '3連単'; })[0]; return q ? '<br>' + yen(q.y || q.yen || q.v) : ''; })() : '<span style="color:#888">' + k + '</span>'; }
 function anaPage(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, A:anaOf(R)}; }).filter(function(z){ return z.A; });
   L.sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : a.R.dl > b.R.dl ? 1 : a.R.j - b.R.j; });
-  var h = '<h2 class="sec">穴党の買い方: 1号艇を切る(' + L.length + 'レース)</h2>'
-    + '<p class="note" style="padding-top:0"><b>条件</b>: 1号艇がA級なのに、AIの1着率が50%未満。<b>買い方</b>: 1号艇をどこにも入れず、3連単をAIの確率が高い順に12点。合成オッズが3倍未満なら、確率の低い目から外して3倍以上にします(3点未満になるなら見送り)。<br>'
-    + '2026年(学習に使っていない約2900レース・1日8レースほど)で確かめると、<b>的中13〜15%・回収91〜98%</b>(1〜6月 14.8%・98%、7〜12月 12.7%・91%)。<br>'
-    + '試してだめだったもの: 2〜6号艇のA級が人気(AIの1位)で1着率50%未満のとき、その艇を切る → 回収70%。条件を1着率60%未満まで広げる → 73〜78%。点数を20点・30点に広げる → 78〜86%(広げるほど下がる)。なので、切るのは1号艇だけ・12点にしています。</p>';
+  var h = '<h2 class="sec">穴党の買い方: 人気なのに負けそうな艇を切る(' + L.length + 'レース)</h2>'
+    + '<p class="note" style="padding-top:0">人気は3連単のオッズ(その艇が1着の目に入っているお金の割合)。2026年の過去の3連単の最終オッズ(43日分・6144レース)で確かめました。<br>'
+    + '<span class="tag" style="background:#C9362F;color:#fff">A 外の人気A級を切る</span> 1着の人気が一番の艇が2〜6号艇のA級で、AIの1着率がその人気の0.75倍以下(オッズが出てから)。その艇を切り、3連単を「AIの確率×オッズ」の高い順に12点(合成オッズが3倍を切る目は飛ばす)。'
+    + '1〜6月 126レース 的中15%・<b>回収125%</b>、7〜12月 137レース 的中7%・<b>回収127%</b>。こういう艇は実際に人気ほど来ません(1着: 人気41%→実際35%)。ただしレースが少ないので、まだ確かめている途中です。<br>'
+    + '<span class="tag" style="background:#888;color:#fff">B 1号艇を切る</span> 1号艇がA級なのにAIの1着率50%未満。1号艇を切ってAIの確率の高い順に12点。過去オッズでは回収71%(1〜6月)・112%(7〜12月)とぶれます。1号艇はそもそも人気より来ている(人気69%→実際72%)ので、Aより分が悪いです。</p>';
   if (!L.length) h += '<div class="empty">今日は当たるレースがありません</div>';
   L.forEach(function(z){ var R = z.R, A = z.A, past = (R.dl||'') < t;
     h += '<div class="box" style="margin:8px 0;' + (past ? 'opacity:.6' : '') + '"><div style="display:flex;justify-content:space-between;align-items:baseline"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl || '') + ' ' + R.v + ' ' + R.r + 'R</b></a>'
       + '<span>' + flyTag(R) + '</span></div>'
-      + '<div style="margin-top:4px">1号艇 ' + A.b1.nm + '<span class="cl ' + A.b1.cls + '">' + A.b1.cls + '</span> ・ AIの1着率 <b>' + pct(A.p1, 0) + '</b> → <b style="color:#C9362F">1号艇を切る</b></div>'
+      + '<div style="margin-top:4px">' + (A.kind == 'A' ? '<span class="tag" style="background:#C9362F;color:#fff">A</span> ' : '<span class="tag" style="background:#888;color:#fff">B</span> ') + sq(A.cutB.b) + ' ' + A.cutB.nm + '<span class="cl ' + A.cutB.cls + '">' + A.cutB.cls + '</span> ・ 人気(1着) ' + (A.m1 != null ? pct(A.m1, 0) : 'オッズ前') + ' ・ AIの1着率 <b>' + pct(A.p1, 0) + '</b> → <b style="color:#C9362F">' + A.cutB.b + '号艇を切る</b></div>'
       + (A.skip ? '<div style="margin-top:4px"><span class="tag" style="background:#888;color:#fff">見送り</span> 合成オッズが3倍に届かない</div>'
          : '<div style="margin-top:6px;font-size:1.02rem;line-height:1.7"><b>3連単 ' + A.L.length + '点</b>: ' + A.L.map(md).join(' ') + '</div>'
-           + '<div style="margin-top:2px"><small>合成オッズ ' + (A.syn != null ? '<b>' + A.syn.toFixed(1) + '倍</b>' + (A.cut ? '(3倍にするため' + A.cut + '点外した)' : '') : 'オッズ前') + ' ・ AIの当たる見込み ' + pct(A.hit, 0) + '</small></div>')
+           + '<div style="margin-top:2px"><small>合成オッズ ' + (A.syn != null ? '<b>' + A.syn.toFixed(1) + '倍</b>' : 'オッズ前') + ' ・ AIの当たる見込み ' + pct(A.hit, 0) + '</small></div>')
       + '<div style="margin-top:4px">結果: ' + anaRes(R, A) + '</div></div>'; });
   h += '<p class="note">更新 ' + D.updated + '。オッズは締切60分前から入ります。</p>';
   document.getElementById('app').innerHTML = h; }
