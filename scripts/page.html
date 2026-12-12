@@ -126,7 +126,7 @@
 </head>
 <body>
 <header class="top"><div class="logo">BOAT AI<small>ボートレースAI予想</small></div>
-<nav class="gnav"><a href="#" id="nTop">トップ</a><a href="#list" id="nList" style="display:none"></a><a href="#results" id="nRes">レース結果</a><a id="nUpd" style="margin-left:auto;cursor:pointer">↻ 更新<small id="updAt" style="margin-left:4px;color:#888;font-weight:400"></small></a></nav></header>
+<nav class="gnav"><a href="#" id="nTop">トップ</a><a href="#list" id="nList" style="display:none"></a><a href="#in1" id="nIn1">危ない1号艇</a><a href="#results" id="nRes">レース結果</a><a id="nUpd" style="margin-left:auto;cursor:pointer">↻ 更新<small id="updAt" style="margin-left:4px;color:#888;font-weight:400"></small></a></nav></header>
 <main id="app"></main>
 <div id="sheet"></div>
 <script>
@@ -230,9 +230,9 @@ function resBox(R, bt, tks, nobtn){
     + (nobtn ? '' : '<button class="btn ghost" data-addmemo="' + bt + '|' + tks.join(',') + '">買い目メモに入れる</button>'); }
 // ---- 画面の切り替え
 function route(){ var h = location.hash.slice(1), q = {}; h.split('&').forEach(function(kv){ var a = kv.split('='); if (a[0]) q[a[0]] = decodeURIComponent(a[1]||''); });
-  document.getElementById('nTop').className = !h ? 'on' : ''; document.getElementById('nList').className = h == 'list' ? 'on' : ''; document.getElementById('nRes').className = h == 'results' ? 'on' : '';
+  document.getElementById('nTop').className = !h ? 'on' : ''; document.getElementById('nList').className = h == 'list' ? 'on' : ''; document.getElementById('nRes').className = h == 'results' ? 'on' : ''; document.getElementById('nIn1').className = h == 'in1' ? 'on' : '';
   if (q.t) S.tab = q.t;
-  if (q.j) venue(+q.j, +(q.r || 0)); else if (h == 'list') listPage(); else if (h == 'results') resultsPage(); else topPage(); }
+  if (q.j) venue(+q.j, +(q.r || 0)); else if (h == 'list') listPage(); else if (h == 'results') resultsPage(); else if (h == 'in1') in1Page(); else topPage(); }
 function upcoming(){ var t = nowHM(); return D.races.filter(function(r){ return (r.dl||'') >= t; }).sort(function(a,b){ return a.dl < b.dl ? -1 : a.dl > b.dl ? 1 : a.j - b.j; }); }
 // 1号艇が飛びやすいかの目印(AIの数字だけで判定)。2025〜26年の約10.6万レースで確認:
 //   強(1号艇がAIの1位でない か 1着率35%未満)…全体の15%・1号艇の実際の1着率25%
@@ -276,6 +276,33 @@ function topPage(){
     var g = grade(rs[0]), nx = rs.filter(function(r){ return (r.dl||'') >= t; })[0];
     h += '<a class="gc on" href="#j=' + (i+1) + '&r=' + nearest(i+1) + '"><div class="nm"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + v + '</div><div class="d">' + dayName(rs[0]) + '</div><div class="nx">' + (nx ? nx.r + 'R ' + nx.dl : '開催終了') + '</div></a>'; });
   h += '</div><p class="note">更新 ' + D.updated + '。万舟率は3連単が1万円以上になる確率、中央値は3連単配当の真ん中の目安(どちらも過去約10万レースで確かめたAIの推定)。</p>';
+  document.getElementById('app').innerHTML = h; }
+// 12/12: 危ない1号艇。(1) A級なのに1号艇での1着率(2022年からのその選手の1号艇の成績・10走以上)が50%未満
+//   2026年(学習に使っていない): A級の1号艇は全体で1着68%なのに、これに当たる1号艇は1〜6月51.3%・7〜12月52.4%しか1着にならない(A級1号艇の8.5%・1日7〜8レース)
+//   (2) 1号艇が人気しすぎ: 単勝オッズから出した1着の見込みが、AIの1着率より10ポイント以上高い(AIの1着率は2026年で実際とほぼ一致)。オッズの過去データが無いので回収率は確かめていません
+function in1Of(R){ var b = R.boats.filter(function(x){ return x.b == 1; })[0]; if (!b) return null; var w = W(R), p = w[1];
+  var weak = /^A/.test(b.cls || '') && b.rbw != null && (b.rbn || 0) >= 10 && b.rbw < 0.5;
+  var o = R.od && R.od.tan, q = null, o1 = null, fav1 = false;
+  if (o && o['1']) { var inv = 0; Object.keys(o).forEach(function(k){ if (o[k] > 0) inv += 1 / o[k]; }); o1 = o['1']; q = (1 / o1) / inv; fav1 = Object.keys(o).every(function(k){ return !(o[k] > 0) || o[k] >= o1; }); }
+  var over = q != null && q - p >= 0.10;
+  return {b:b, p:p, weak:weak, q:q, o1:o1, fav1:fav1, over:over}; }
+function in1Res(R){ var X = R.res; if (!X || !X.order || !X.order[0]) return '-'; var o = X.order.filter(function(z){ return z.b == 1; })[0], w = X.order[0].b;
+  return w == 1 ? '<b style="color:#1F6FB2">1号艇1着</b>' : '<b style="color:#C9362F">' + sq(w) + '1着</b><br><small>1号艇' + ((o || {}).f || '-') + '着</small>'; }
+function in1Page(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, I:in1Of(R)}; }).filter(function(z){ return z.I && (z.I.weak || z.I.over); });
+  L.sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : a.R.dl > b.R.dl ? 1 : a.R.j - b.R.j; });
+  var h = '<h2 class="sec">危ない1号艇(' + L.length + 'レース)</h2>';
+  h += '<p class="note" style="padding-top:0"><span class="tag" style="background:#C9362F;color:#fff">A級なのにイン弱い</span> A級なのに、その選手が1号艇で1着になった率(2022年から・10走以上)が50%未満。2026年(学習に使っていない期間)、A級の1号艇は全体で68%が1着なのに、これに当たる1号艇は<b>52%</b>(1〜6月51%・7〜12月52%)しか1着にならない。<br>'
+    + '<span class="tag" style="background:#E89A2E;color:#fff">人気しすぎ</span> 単勝オッズから出した1着の見込みが、AIの1着率より10ポイント以上高い。単勝オッズは締切60分前から。AIの1着率は2026年で実際の1着率とほぼ同じなので、オッズのほうが買われすぎ。ただしオッズの過去データが無いので、この条件で買った回収率は確かめていません。</p>';
+  if (!L.length) h += '<div class="empty">今日は当たるレースがありません</div>';
+  else { h += '<table class="t"><thead><tr><th>締切</th><th>レース</th><th>1号艇</th><th>1号艇での<br>1着率</th><th>AIの<br>1着率</th><th>単勝<br>(人気の見込み)</th><th>結果</th></tr></thead><tbody>';
+    L.forEach(function(z){ var R = z.R, I = z.I, b = I.b, past = (R.dl||'') < t;
+      h += '<tr style="' + (past ? 'opacity:.55' : '') + '"><td>' + (R.dl||'') + '</td><td class="rc"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + R.v + ' ' + R.r + 'R</b></a><br>'
+        + (I.weak ? '<span class="tag" style="background:#C9362F;color:#fff">A級なのにイン弱い</span> ' : '') + (I.over ? '<span class="tag" style="background:#E89A2E;color:#fff">人気しすぎ</span> ' : '') + flyTag(R) + '</td>'
+        + '<td class="rc">' + b.nm + '<span class="cl ' + b.cls + '">' + b.cls + '</span></td><td>' + (b.rbw != null ? '<b' + (I.weak ? ' style="color:#C9362F"' : '') + '>' + pct(b.rbw, 0) + '</b><br><small>' + (b.rbn || 0) + '走</small>' : '-') + '</td>'
+        + '<td><b>' + pct(I.p, 0) + '</b></td><td>' + (I.o1 != null ? I.o1.toFixed(1) + '倍' + (I.fav1 ? '<small>(1番人気)</small>' : '') + '<br><small' + (I.over ? ' style="color:#E89A2E;font-weight:700"' : '') + '>' + pct(I.q, 0) + '</small>' : '<small>オッズ前</small>') + '</td>'
+        + '<td>' + in1Res(R) + '</td></tr>'; });
+    h += '</tbody></table>'; }
+  h += '<p class="note">更新 ' + D.updated + '。レース名を押すとそのレースのAI予想へ。</p>';
   document.getElementById('app').innerHTML = h; }
 function listPage(){ var U = upcoming(); document.getElementById('app').innerHTML = '<h2 class="sec">締切が近い順(' + U.length + 'レース)</h2>' + (U.length ? '<div class="list">' + U.map(row).join('') + '</div>' : '<div class="empty">今日のレースは終わりました</div>'); }
 function venue(j, r){

@@ -697,7 +697,7 @@ def main():
             f = lambda c, k=3: (None if pd.isna(r.get(c)) else round(float(r[c]), k))
             boats.append(dict(b=int(r["boat"]), nm=r["name"], cls=r["cls"], age=int(r["age"]), br=r["branch"], nw=f("nat_win", 2), lw=f("loc_win", 2),
                               n2=f("nat_2r", 1), l2=f("loc_2r", 1), wt=f("bweight", 1), mno=f("motor", 0), bno=f("boatno", 0), tb=int(r["toban"]),
-                              mo=f("motor_2r", 1), bo=f("boat_2r", 1), mi=f("mi_top3", 3), fi=f("fi_top3", 3), rbw=f("rb_win"), st=f("r_st_v", 2), wg=f("weight", 1), adj=f("adj", 1), ef=f("ex_f", 0),
+                              mo=f("motor_2r", 1), bo=f("boat_2r", 1), mi=f("mi_top3", 3), fi=f("fi_top3", 3), rbw=f("rb_win"), rbn=f("rb_n", 0), st=f("r_st_v", 2), wg=f("weight", 1), adj=f("adj", 1), ef=f("ex_f", 0),
                               pw=f("pre_win"), p2=f("pre_top2"), p3=f("pre_top3"), qw=f("post_win"), q2=f("post_top2"), q3=f("post_top3"),
                               tj=f("tenji", 2), es=f("ex_st", 2), ec=f("ex_course", 0), tl=f("tilt", 1), lap=f("ori_lap", 2), hf=f("ori_half", 2),
                               tn=f("ori_turn", 2), sr=f("ori_str", 2), sv=(None if pd.isna(r.get("sum_dev")) else round(-float(r["sum_dev"]), 2)), ss=f("sum_sens2", 2), rtw=f("r_top_w", 3), vtw=f("v_top_w", 3),
