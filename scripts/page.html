@@ -282,7 +282,7 @@ function venue(j, r){
   var rs = D.races.filter(function(x){ return x.j == j; }); if (!rs.length) { topPage(); return; }
   var t = nowHM(); if (!r) r = nearest(j);
   var R = race(j, r) || rs[0], g = grade(R), key = R.j + '_' + R.r;
-  if (S.key != key) { S.key = key; S.f = {1:[],2:[],3:[]}; S.aru = {}; S.sumc = null; S.heads = []; S.headsSet = false; S.wkSel = 1; S.lead = null; }
+  if (S.key != key) { S.key = key; S.f = {1:[],2:[],3:[]}; S.aru = {}; S.sumc = null; S.heads = []; S.wkSel = 1; S.lead = null; }
   var VS = []; D.races.forEach(function(x){ if (!VS.some(function(v){ return v.j == x.j; })) VS.push({j:x.j, v:x.v}); });
   var h = '<div class="vh"><select id="vsel" class="vsel">' + VS.map(function(v){ return '<option value="' + v.j + '"' + (v.j == R.j ? ' selected' : '') + '>' + v.v + '</option>'; }).join('') + '</select><span>' + md(D.date) + ' ' + dayName(R) + '</span></div>';
   h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + cupName(R) + '</div>';
@@ -621,28 +621,6 @@ function ysBox(R){ var Y = (D.ys || {})[R.j]; if (!Y || !R.boats.some(function(b
     h += '</tbody></table>'; }
   return h + '<a class="btn ghost" data-ysall="1">' + (S.ysAll ? 'この節の全員を閉じる' : 'この節の全員(' + Y.n + '人)を見る') + '</a><p class="note">節の初日(' + Y.d0 + ')の出走表だけで、この節で予選を突破する(準優勝戦か優勝戦に乗る)確率。突破しそうなのは約' + Y.k + '人。材料は勝率・級別・モーター・節の中での順位・節のレベル・初日のレース・過去の予選突破率など。'
     + '2026年の719節で確認: 突破しそうな人数ぶん上から選ぶと68.7%が突破(勝率の順だと67.1%)。<span style="color:#1F6FB2">意外な突破候補</span>(勝率の順では圏外・AIでは圏内)は52%が突破(同じ勝率帯の全体は21%)、<span style="color:#C9362F">上位なのに危ない</span>(勝率で上位半分・AIは50%未満)は39%しか突破しない(上位半分の全体は78%)。</p>'; }
-// 12/12: 頭候補(scripts/head_cand.py)。当たる(1着に来る)ことを重視。
-//   AIの1着率を「同じコース×同じ1着率の帯の艇が、過去(2026年)に実際に何%勝ったか」で補正し、補正後の高い順に、合計が80%に届くまでを頭候補にする。
-//   2026年1〜6月 / 7〜12月(学習に使っていない): 1着が頭候補に入る率 86.1% / 86.0%(候補は平均2.5艇)。補正後70%以上の1艇は実際に 79% / 78% 1着。
-function headCand(R){ var HS = D.hs; if (!HS) return null; var post = R.boats.every(function(x){ return x.qw != null; }), k = post ? 'qw' : 'pw';
-  if (!R.boats.every(function(x){ return x[k] != null; })) return null;
-  var L = R.boats.map(function(x){ var p = x[k], c = crsOf(R, x), i = 0; while (i < HS.pb.length - 2 && p >= HS.pb[i + 1]) i++;
-    var t = HS.t[c + '|' + i] || [1, null, 0, null]; return {x:x, p:p, pa:p * t[0], act:t[1], n:t[2], c:c}; });
-  var s = L.reduce(function(a, o){ return a + o.pa; }, 0); L.forEach(function(o){ o.pa /= s || 1; });
-  L.sort(function(a, b){ return b.pa - a.pa; });
-  var cum = 0; L.forEach(function(o){ o.cand = cum < .8; cum += o.pa; });
-  var C = L.filter(function(o){ return o.cand; }), cover = C.reduce(function(a, o){ return a + o.pa; }, 0);
-  return {L:L, C:C, cover:cover, fix:L[0].pa >= .7, post:post}; }
-function headBox(R){ var H = headCand(R); if (!H) return ''; var L = H.L, C = H.C;
-  var col = H.fix ? '#C9362F' : C.length <= 2 ? '#E89A2E' : '#888';
-  var h = '<h2 class="sec">頭候補</h2><div class="box" style="border-left:4px solid ' + col + '">';
-  h += (H.fix ? '<b style="color:#C9362F">頭固定</b> ' + L[0].x.b + '号艇' + L[0].x.nm + '(1着に来る見込み ' + pct(L[0].pa, 0) + ')'
-              : '<b style="color:' + col + '">頭候補 ' + C.map(function(o){ return o.x.b; }).join('・') + '</b>' + (C.length >= 4 ? ' <small>(混戦: 4艇以上いないと8割に届きません)</small>' : ''))
-    + '<div class="note" style="padding:4px 0 0">この' + C.length + '艇の中から1着が出る見込み <b>' + pct(H.cover, 0) + '</b></div></div>';
-  h += '<table class="t"><thead><tr><th>艇</th><th>レーサー</th><th>AIの<br>1着率</th><th>1着に来る<br>見込み</th><th>過去の同じ条件</th></tr></thead><tbody>';
-  L.forEach(function(o, i){ h += '<tr' + (o.cand ? ' style="background:#FFF6E8"' : '') + '><td class="wk w' + o.x.b + '">' + o.x.b + '</td><td class="rc"><b>' + o.x.nm + '</b>' + (H.fix && i == 0 ? ' <span class="tag" style="background:#C9362F;color:#fff">頭固定</span>' : o.cand ? ' <span class="tag" style="background:#E89A2E;color:#fff">頭候補</span>' : '') + '</td><td>' + pct(o.p, 1) + '</td><td><b>' + pct(o.pa, 1) + '</b></td><td><small>' + o.c + 'コース・AI' + pct(o.p, 0) + '前後の艇は<br>実際に ' + (o.act != null ? pct(o.act, 1) : '-') + ' 1着(' + o.n + '件)</small></td></tr>'; });
-  return h + '</tbody></table><p class="note"><b>1着に来る見込み</b> = AIの' + (H.post ? '展示後' : '展示前') + 'の1着率を、2026年の「同じコース × AIの1着率が同じくらいの艇」が実際に何%1着になったかで直したもの(件数が少ないところは全体に寄せています)。'
-    + '見込みの高い順に、合計が80%に届くまでを<b>頭候補</b>にしています。見込み70%以上の1艇は<b>頭固定</b>。<br>確かめ(2026年1〜6月で作って7〜12月で確認): 1着が頭候補に入ったのは <b>86%</b>(候補は平均2.5艇)。頭固定の艇は実際に <b>78%</b> 1着。おすすめの頭はこの頭候補を自動で選びます。</p>'; }
 function pAI(R){
   var has = R.tri_post.length > 0, m = S.ai || (has ? 'post' : 'pre'); if (m == 'post' && !has) m = 'pre';
   var h = '<div class="seg"><a data-ai="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI</a><a data-ai="post" class="' + (m == 'post' ? 'on' : '') + (has ? '' : ' dis') + '">展示後AI' + (has ? '' : '(展示後に)') + '</a></div>';
@@ -657,7 +635,6 @@ function pAI(R){
       + '<td class="pc"><b>' + pct(x[k[0]]) + '</b><div class="bar"><i style="width:' + Math.round(x[k[0]]*100) + '%"></i></div>' + (d != null ? '<span class="dlt ' + (d >= 0 ? 'u' : 'd') + '">展示前から' + (d >= 0 ? '+' : '') + (d*100).toFixed(1) + '</span>' : '') + (m == 'post' && x.sd != null && Math.abs(x.sd) >= .0005 ? '<span class="dlt" style="color:' + (x.sd >= 0 ? '#1F6FB2' : '#888') + '">うちsum' + (x.sd >= 0 ? '+' : '') + (x.sd*100).toFixed(1) + '</span>' : '') + '</td>'
       + (hasSP ? spCell(x) : '') + '<td><b>' + pct(Math.max(0, x[k[2]] - x[k[0]]), 0) + '</b></td><td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
   h += '</tbody></table>' + (m == 'post' && B.some(function(x){ return x.sd != null; }) ? '<p class="note"><b style="color:#1F6FB2">うちsum</b> = 展示後AIの1着率のうち、sum(展示タイム+周回+直線/まわり足)で上がった・下がった分(6艇ともsumがレース平均だったときとの差)。</p>' : '') + (hasSP ? '<p class="note">予測ST = 本番のスタートの予測(スタ展のST・その選手のふだんのST・本番でどれだけ遅れるか・F持ちかなどから。外れは平均0.05秒ほど)。赤=一番速い、黄=2番目。</p>' : '');
-  h += headBox(R);
   if (m == 'post') h += sumPerf(R);   // 12/10: 選手ごとのsumの成績もAI予想タブに
   h += ysBox(R);
   var fl = inFly(R);
@@ -807,7 +784,6 @@ function pTool(R){
     S.recCov = S.recCov || .7; S.recMax = S.recMax || 6;
     h += btSel('recBt') + '<div class="sel2">' + H + 'が来たとき当たる見込み <select id="rcov">' + [.5,.6,.7,.8].map(function(c){ return '<option value="' + c + '"' + (S.recCov == c ? ' selected' : '') + '>' + Math.round(c * 100) + '%</option>'; }).join('') + '</select> ・ 1艇あたり最大 <select id="rmax">' + [3,4,6,8].map(function(c){ return '<option' + (S.recMax == c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select> 点</div>';
     h += '<p class="note" style="padding-top:0">' + H + 'にする艇を選ぶと、その艇' + (ord1 ? 'が1着' : 'を含む') + 'の目を、AIの当たる率が高い順に、「その艇が来たとき当たる見込み」が目安に届くまで(1艇あたり最大の点数まで)入れます。12/7に直しました: 前は合成オッズで決めていたので、人気薄の艇を選ぶとほぼ全部の目が入り、1号艇はオッズが低くて2〜3点しか入りませんでした。2026年の約5万レースで、見込み70%・最大6点なら、1号艇が頭のとき平均5点で1号艇が1着のレースの59%を的中、2〜6号艇が頭のとき平均4点で47%を的中(回収はどの決め方でも75〜83%でほぼ同じ)。</p>';
-    if (!S.headsSet) { var HC = headCand(R); S.heads = HC ? (HC.fix ? [HC.L[0].x.b] : HC.C.map(function(o){ return o.x.b; })) : []; }   // 12/12: 頭候補を自動で(自分で押したらそちらを使う)
     S.heads = S.heads || [];
     R.boats.slice().sort(function(a,b){ return w[b.b]-w[a.b]; }).forEach(function(x){ var on = S.heads.indexOf(x.b) >= 0, p23 = 0;
       Object.keys(J).forEach(function(k){ var c = k.split('-').map(Number); if (c[1] == x.b || c[2] == x.b) p23 += J[k]; });
@@ -875,7 +851,7 @@ function bind(R){
   var rc = P.querySelector('#rcov'); if (rc) rc.onchange = function(){ S.recCov = +rc.value; re(); };
   var rm = P.querySelector('#rmax'); if (rm) rm.onchange = function(){ S.recMax = +rm.value; re(); };
   P.querySelectorAll('[data-f]').forEach(function(a){ a.onclick = function(){ var L = S.f[a.dataset.f], b = +a.dataset.b, i = L.indexOf(b); if (i >= 0) L.splice(i, 1); else L.push(b); re(); }; });
-  P.querySelectorAll('[data-head]').forEach(function(a){ a.onclick = function(){ var b = +a.dataset.head; S.headsSet = true; S.heads = S.heads || []; var i = S.heads.indexOf(b); if (i >= 0) S.heads.splice(i, 1); else S.heads.push(b); re(); }; });
+  P.querySelectorAll('[data-head]').forEach(function(a){ a.onclick = function(){ var b = +a.dataset.head; S.heads = S.heads || []; var i = S.heads.indexOf(b); if (i >= 0) S.heads.splice(i, 1); else S.heads.push(b); re(); }; });
   P.querySelectorAll('[data-aru]').forEach(function(a){ a.onclick = function(){ S.aru[+a.dataset.b] = a.dataset.aru; re(); }; });
   var f0 = P.querySelector('[data-act="f0"]'); if (f0) f0.onclick = function(){ S.f = {1:[],2:[],3:[]}; re(); };
   P.querySelectorAll('[data-cell]').forEach(function(a){ a.onclick = function(){ var k = a.dataset.cell, key = R.j + '_' + R.r, bt = S.oddsBt;
