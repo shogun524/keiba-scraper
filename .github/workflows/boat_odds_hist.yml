@@ -1,0 +1,37 @@
+name: ボートレース 過去の3連単オッズ
+on:
+  push:
+    branches: [boat]
+    paths: ["odds_hist_go.txt"]
+permissions:
+  contents: write
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: {part: [0,1,2,3,4,5,6,7,8,9]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: pip install -q pandas beautifulsoup4
+      - run: mkdir -p out && python scripts/odds3t_hist.py ${{ matrix.part }} 10 out/o3t_${{ matrix.part }}.csv
+      - uses: actions/upload-artifact@v4
+        with: {name: 'o3t-${{ matrix.part }}', path: out/}
+  save:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: art, pattern: 'o3t-*', merge-multiple: true}
+      - run: |
+          python3 -c "
+          import pandas as pd, glob
+          d = pd.concat([pd.read_csv(f) for f in glob.glob('art/*.csv')]); d.to_csv('data/odds3t_hist.csv.gz', index=False, compression='gzip'); print(len(d))"
+          git config user.name "github-actions[bot]"; git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/odds3t_hist.csv.gz; git commit -qm "過去の3連単オッズ" || exit 0
+          for i in 1 2 3; do git pull --rebase -q origin boat && git push -q origin HEAD:boat && break; sleep 5; done
