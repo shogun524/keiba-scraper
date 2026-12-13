@@ -148,6 +148,27 @@ function cupName(R){ return R.ct || (R.ti || '').replace(/\s*\d+日目$/, ''); }
 function dayName(R){ return R.dy || (((R.ti || '').match(/(\d+)日目/) || [])[1] ? (R.ti.match(/(\d+)日目/)[1] + '日目') : ''); }
 function nearest(j){ var rs = D.races.filter(function(x){ return x.j == j; }), t = nowHM(); return (rs.filter(function(x){ return (x.dl||'') >= t; })[0] || rs[rs.length-1] || {}).r; }
 // ---- AIの確率: 1着率(展示後があれば展示後)から、全券種の確率を Harville で
+// 12/13: 選んだレースだけ、締切10分前にスマホへ通知(ntfy)。ボタンを押すと ntfy に「締切10分前に届く予約」を入れる(サーバー無しで動く)。
+//   もう一度押すと予約を取り消す。トピックは最初は boatai-a81cd01be9(ntfyアプリで購読)。予約したレースはこの端末に覚えておく
+var NTFY_DEF = 'boatai-a81cd01be9';
+function ntTopic(){ try { return localStorage.getItem('ntfy-topic') || NTFY_DEF; } catch(e){ return NTFY_DEF; } }
+function ntGet(){ try { return JSON.parse(localStorage.getItem('ntfy-sel') || '{}'); } catch(e){ return {}; } }
+function ntPut(o){ try { localStorage.setItem('ntfy-sel', JSON.stringify(o)); } catch(e){} }
+function ntSeq(k){ return ('r' + k).replace(/[^A-Za-z0-9_-]/g, '_'); }
+function ntToggle(k, title, msg, click, dlUnix, cb){ var S0 = ntGet(), t = ntTopic(), seq = ntSeq(k);
+  if (S0[k]) { fetch('https://ntfy.sh/' + t + '/' + seq, {method: 'DELETE'}).catch(function(){}).then(function(){ delete S0[k]; ntPut(S0); cb(false, '通知をやめました'); }); return; }
+  var at = dlUnix - 600, now = Date.now() / 1000, later = at - now > 15;
+  if (dlUnix < now) { cb(false, 'このレースはもう締切です'); return; }
+  var q = '?title=' + encodeURIComponent(title) + '&click=' + encodeURIComponent(click) + '&tags=bell' + (later ? '&delay=' + Math.floor(at) : '');
+  var done = function(){ S0[k] = Math.floor(at); ntPut(S0); cb(true, later ? '締切10分前(' + new Date(at * 1000).toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) + ')に通知します' : 'すぐ通知しました'); };
+  fetch('https://ntfy.sh/' + t + '/' + seq + q, {method: 'POST', body: msg}).then(function(r){ if (!r.ok) throw r.status; done(); })
+    .catch(function(){ fetch('https://ntfy.sh/' + t + q, {method: 'POST', body: msg}).then(function(r){ if (!r.ok) throw r.status; done(); }).catch(function(e){ cb(false, '通知を予約できませんでした(' + e + ')'); }); }); }
+function ntBtn(k){ var on = !!ntGet()[k]; return '<button class="btn' + (on ? '' : ' ghost') + '" id="ntb" style="margin:6px 16px 0;width:auto;padding:8px 14px">' + (on ? '🔔 通知を予約済み(押すと取り消し)' : '🔕 このレースを締切10分前に通知') + '</button><div id="ntm" class="note" style="padding:2px 16px 0"></div>'; }
+function ntMsg(R){ var w = W(R), B = R.boats.slice().sort(function(a, b){ return (w[b.b] || 0) - (w[a.b] || 0); }).slice(0, 3), L = [];
+  L.push('AIの1着率: ' + B.map(function(x){ return x.b + '号艇 ' + x.nm + ' ' + pct(w[x.b], 0); }).join(' / '));
+  try { var I = in1Of(R); if (I && I.weak) L.push('⚠イン飛びそう: 1号艇 ' + I.b.nm + '(' + I.b.cls + ')'); if (I && I.favLose) L.push('⚠人気のA級が負けそう: ' + I.fb.b + '号艇 ' + I.fb.nm); } catch(e){}
+  try { var A = anaOf(R); if (A && !A.skip && A.L.length) L.push('🎯穴党' + A.kind + ': ' + A.cutB.b + '号艇を切る 3連単' + A.L.length + '点\n' + A.L.join(' ')); } catch(e){}
+  L.push('(予約したときの数字です。最新はページで)'); return L.join('\n'); }
 function W(R, mode){ var m = mode || (R.tri_post.length ? 'post' : 'pre'), o = {};
   R.boats.forEach(function(x){ o[x.b] = m == 'post' && x.qw != null ? x.qw : x.pw; }); return o; }
 // ---- 進入を入れ直す(12/9)。入れた並び(1コースから順の艇番)で、AIの1着率・2連対率・3連対率に
@@ -359,6 +380,7 @@ function venue(j, r){
   h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + cupName(R) + '</div>';
   h += '<div class="rtabs">' + rs.map(function(x){ var f = inFly(x); return '<a href="#j=' + j + '&r=' + x.r + '" class="' + (x.r == R.r ? 'on' : (x.dl||'') < t ? 'past' : '') + '" style="position:relative">' + x.r + 'R' + (f ? '<span style="position:absolute;top:-6px;right:-4px;font-size:.58rem;padding:1px 3px;border-radius:3px;background:' + (f == 2 ? '#C9362F' : '#F59E0B') + ';color:#fff">飛</span>' : '') + '</a>'; }).join('') + '</div>';
   h += '<div class="rmeta"><span class="dl"><small>締切 </small>' + (R.dl||'-') + '</span><span class="chip">' + (R.cl||'') + '</span>' + (function(){ var M = manOf(R); return '<span class="chip m">万舟率 ' + pct(M.man, 0) + '</span><span class="chip">中央値 ' + yen(M.q50) + '</span><span style="font-size:.66rem;color:#888">' + M.src + '</span>'; })() + kimChip(R) + '</div>';
+  h += ntBtn(D.date + '_' + R.j + '_' + R.r);
   h += entBar(R);
   var FL = inFly(R);
   if (FL) h += '<div style="margin:8px 16px 0;padding:10px 12px;border-radius:8px;font-weight:800;font-size:.95rem;' + (FL == 2 ? 'background:#C9362F;color:#fff' : 'background:#FFE7D3;color:#9A3412;border:1px solid #F0B48F') + '">' + (FL == 2 ? '⚠ 1号艇が飛びやすいレース' : '△ 1号艇 飛び注意') + '<small style="display:block;font-weight:500;font-size:.75rem;margin-top:2px">' + (FL == 2 ? '過去の同じ条件で1号艇の1着は約25%(普段は55%)' : '過去の同じ条件で1号艇の1着は約40%(普段は55%)') + '</small></div>';
@@ -367,6 +389,9 @@ function venue(j, r){
   h += '<div id="pane">' + pane(R) + '</div>';
   document.getElementById('app').innerHTML = h;
   document.querySelectorAll('[data-tab]').forEach(function(a){ a.onclick = function(){ S.tab = a.dataset.tab; venue(j, R.r); }; });
+  var nb = document.getElementById('ntb'); if (nb) nb.onclick = function(){ var k = D.date + '_' + R.j + '_' + R.r;
+    ntToggle(k, R.v + ' ' + R.r + 'R 締切' + R.dl + '(あと10分)', ntMsg(R), location.href.split('#')[0] + '#j=' + R.j + '&r=' + R.r + '&t=ai', Date.parse(D.date + 'T' + R.dl + ':00+09:00') / 1000,
+      function(on, m){ nb.className = 'btn' + (on ? '' : ' ghost'); nb.textContent = on ? '🔔 通知を予約済み(押すと取り消し)' : '🔕 このレースを締切10分前に通知'; document.getElementById('ntm').textContent = m; }); };
   document.getElementById('vsel').onchange = function(){ var jj = +this.value; location.hash = 'j=' + jj + '&r=' + nearest(jj); };   // 場を選ぶと締切が一番近いレース
   var on = document.querySelector('.rtabs a.on'); if (on) on.scrollIntoView({inline:'center', block:'nearest'});
   document.querySelectorAll('[data-ysall]').forEach(function(a){ a.onclick = function(){ S.ysAll = !S.ysAll; venue(j, R.r); }; });
