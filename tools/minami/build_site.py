@@ -210,6 +210,10 @@ def main():
             df.loc[m, "market_rank"] = df.loc[m, "odds_win"].rank(method="min")
         res = {} if a.no_results else results(df, a.out, day, now)
         data = aite_core.build_data(df, tan, day, res, extra)
+        for r in data["races"]:   # 3連単オッズを取った一番下(人気が一番低い組)のオッズ。取れていない組はこれ以上
+            o = (tan.get(r["k"]) or {}).get("odds") or {}
+            r["tmx"] = max(o.values()) if o else 0
+            r["tn"] = len(o)
         add_t3(df, data)
         for r in data["races"]:
             if r["mode"] == "ai" and r["ent"] and any(e.get("od") for e in r["ent"]):

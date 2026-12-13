@@ -62,7 +62,7 @@ def main():
         print(f"{date_str} の予想がないので終了")
         return 2
     pt = pred.groupby("race_id")["post_time"].first()
-    targets = []
+    targets, mleft = [], {}
     for rid, t in pt.items():
         try:
             h, m = map(int, str(t).split(":")[:2])
@@ -70,7 +70,7 @@ def main():
             continue
         mins = (now.replace(hour=h, minute=m, second=0, microsecond=0) - now).total_seconds() / 60
         if -5 <= mins <= a.window_min:
-            targets.append(rid)
+            targets.append(rid); mleft[rid] = mins
     print(f"{now:%H:%M} 対象 {len(targets)}レース")
     if not targets:
         return 2
@@ -103,7 +103,8 @@ def main():
         # 3連単(人気上位300組)。11/15〜 3連単の買い目(合成オッズ・期待値)用
         try:
             from nar_tri_backfill import URL as TRI_URL, parse as tri_parse
-            for off in (0, 100, 200):
+            # 12/13: 締切30分前からは人気上位600組まで取る(3連単の合成オッズを自動で出すため。600組より下は600番目のオッズ以上)
+            for off in ((0, 100, 200, 300, 400, 500) if mleft.get(rid, 99) <= 30 else (0, 100, 200)):
                 th = http_get(TRI_URL.format(rid=rid, n=off), referer=f"https://nar.netkeiba.com/odds/index.html?type=b8&race_id={rid}")
                 got = tri_parse(th)
                 rows += [(ts, rid, "3連単", c, o, np.nan, nk) for c, o, nk in got]
