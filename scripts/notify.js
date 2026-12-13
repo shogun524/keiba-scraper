@@ -11,7 +11,7 @@ eval(['W', 'joint', 'probs', 'oddsOf', 'mktOf', 'anaPick', 'anaOf', 'in1Of', 'pc
 let sent = {}; try { sent = JSON.parse(fs.readFileSync(statef, 'utf8')); } catch (e) {}
 const now = new Date(Date.now() + 9 * 3600e3), nm = now.getUTCHours() * 60 + now.getUTCMinutes();
 const URL = 'https://shogun524.github.io/keiba-scraper/boat/';
-const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o)); const q = https.request({ host: 'ntfy.sh', path: '/', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': b.length } }, res => { res.resume(); res.on('end', r); }); q.on('error', e => { console.log('ntfy', e.message); r(); }); q.end(b); });
+const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o)); const q = https.request({ host: 'ntfy.sh', path: '/', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': b.length } }, res => { res.resume(); res.on('end', r); }); q.setTimeout(8000, () => { console.log('ntfy 時間切れ'); q.destroy(); r(); }); q.on('error', e => { console.log('ntfy', e.message); r(); }); q.end(b); });
 (async () => {
   for (const R of D.races) {
     if (!R.dl) continue; const [h, m] = R.dl.split(':').map(Number), left = h * 60 + m - nm;
@@ -23,6 +23,7 @@ const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o));
     if (I && I.favLose) L.push(`⚠人気のA級が負けそう: ${I.fb.b}号艇 ${I.fb.nm}(${I.fb.cls}) 負ける見込み${pct(1 - I.fp, 0)}`);
     if (A && !A.skip && A.L.length) L.push(`🎯穴党${A.kind}: ${A.cutB.b}号艇を切る 3連単${A.L.length}点${A.syn ? ' 合成' + A.syn.toFixed(1) + '倍' : ''}\n${A.L.join(' ')}`);
     if (!L.length) continue;
+    sent[key] = 1; fs.writeFileSync(statef, JSON.stringify(sent));
     await post({ topic, title: `${R.v} ${R.r}R 締切${R.dl}(あと${left}分)`, message: L.join('\n'), click: `${URL}#j=${R.j}&r=${R.r}&t=ai`, tags: ['boat'] });
     sent[key] = 1; console.log('通知', R.v, R.r, L.length);
   }
