@@ -118,6 +118,48 @@ def results(df, out, day, now):
     return got
 
 
+def add_t3(df, data):
+    """12/13: 馬券内率(t3)と期待値(ev)を各馬に付ける。
+    t3 = ロジスティック(市場の3着内率のlogit, AIの3着内率のlogit, log期待値, log頭数)。係数は t3_model.json
+    (南関東 2024〜25年のウォークフォワード予想で学習、2026年で確かめた: 予想80〜90%→実際83%、90%以上→92%)"""
+    import numpy as np
+    M = json.load(open(os.path.join(HERE, "t3_model.json"), encoding="utf-8"))
+    c, b, g2, g3 = M["coef"], M["b"], M["g2"], M["g3"]
+    lg = lambda x: np.log(np.clip(x, 1e-4, 1 - 1e-4) / (1 - np.clip(x, 1e-4, 1 - 1e-4)))  # noqa: E731
+    out = {}
+    for rid, g in df.groupby("race_id"):
+        g = g[g["odds_win"] > 0]
+        if len(g) < 3 or g["pred_win_norm"].isna().all():
+            continue
+        u = g["umaban"].astype(int).values
+        mk = (1 / g["odds_win"].values); mk = mk / mk.sum()
+        p2, p3 = mk ** g2, mk ** g3
+        n = len(mk); t3m = np.zeros(n)
+        for i in range(n):
+            for j in range(n):
+                if j == i:
+                    continue
+                d2 = p2.sum() - p2[i]
+                for k in range(n):
+                    if k in (i, j):
+                        continue
+                    q = mk[i] * p2[j] / d2 * p3[k] / (p3.sum() - p3[i] - p3[j])
+                    t3m[i] += q; t3m[j] += q; t3m[k] += q
+        aw = g["pred_win_norm"].fillna(0).values; aw = aw / aw.sum() if aw.sum() > 0 else aw
+        a3 = g["pred_top3_norm"].fillna(0).values; a3 = a3 * 3 / a3.sum() if a3.sum() > 0 else a3
+        ev = aw * g["odds_win"].values
+        z = c[0] * lg(t3m) + c[1] * lg(a3) + c[2] * np.log(np.clip(ev, 0.01, 50)) + c[3] * np.log(n) + b
+        t3 = 1 / (1 + np.exp(-z))
+        out[rid] = {int(x): (round(float(t), 3), round(float(e), 2)) for x, t, e in zip(u, t3, ev)}
+    for r in data["races"]:
+        m = out.get(str(r.get("k", "")))
+        if not m:
+            continue
+        for e in r["ent"]:
+            if int(e["c"]) in m:
+                e["t3"], e["ev"] = m[int(e["c"])]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", default="")
@@ -146,6 +188,7 @@ def main():
             df.loc[m, "market_rank"] = df.loc[m, "odds_win"].rank(method="min")
         res = {} if a.no_results else results(df, a.out, day, now)
         data = aite_core.build_data(df, tan, day, res, extra)
+        add_t3(df, data)
         for r in data["races"]:
             if r["mode"] == "ai" and r["ent"] and any(e.get("od") for e in r["ent"]):
                 r["mode"] = "odds"   # 3連単のオッズはまだ無いが、単勝込みの1着率(mm_win)を使っている
