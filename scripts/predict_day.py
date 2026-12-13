@@ -512,6 +512,37 @@ def deadlines_live(df, day, fetch):
         for i, x in enumerate(v.get("dl") or []): out[(int(j), i + 1)] = x
     return out
 
+def lead_ai(df, KEY):
+    """12/13: 先頭艇別。1着の艇 w を決めたとき、ほかの艇の2着率・3着率(scripts/lead_fit.py のモデル)。
+    → {(jcd, rno): {w: {b: [2着率, 3着率]}}}。3着率は 2着の艇 s ごとの3着率を 2着率で重み付けして足す"""
+    F = json.load(open("models/lead_feats.json")); m2 = lgb.Booster(model_file="models/lead2.txt"); m3 = lgb.Booster(model_file="models/lead3.txt")
+    d = df.copy(); d["c"] = d["ex_course"].where(d["ex_course"].notna(), d["boat"]).astype(int)
+    for c in set(F["F2"] + F["F3"]):
+        if c not in d: d[c] = np.nan
+    R2, R3 = [], []
+    for key, g in d.groupby(KEY):
+        if len(g) < 3: continue
+        bs = list(g["boat"].astype(int)); cc = dict(zip(bs, g["c"]))
+        for w in bs:
+            o = g[g["boat"] != w].assign(_k=[key] * (len(g) - 1), _w=w, wc_=cc[w]); R2.append(o)
+            for s_ in bs:
+                if s_ == w: continue
+                o3 = g[(g["boat"] != w) & (g["boat"] != s_)].assign(_k=[key] * (len(g) - 2), _w=w, _s=s_, wc_=cc[w], sc_=cc[s_]); R3.append(o3)
+    A = pd.concat(R2, ignore_index=True); B = pd.concat(R3, ignore_index=True)
+    for X in (A, B):
+        X["dc"] = X["c"] - X["wc_"]; X["adc"] = X["dc"].abs(); X["inside"] = (X["c"] < X["wc_"]).astype(int)
+    B["dc2"] = B["c"] - B["sc_"]
+    A["s"] = m2.predict(A[F["F2"]]); B["s"] = m3.predict(B[F["F3"]])
+    A["p"] = A["s"] / A.groupby(["_k", "_w"])["s"].transform("sum"); B["p"] = B["s"] / B.groupby(["_k", "_w", "_s"])["s"].transform("sum")
+    P2 = {(k, w, int(b)): p for k, w, b, p in zip(A["_k"], A["_w"], A["boat"], A["p"])}
+    B["q"] = B["p"] * [P2[(k, w, s_)] for k, w, s_ in zip(B["_k"], B["_w"], B["_s"])]
+    P3 = B.groupby(["_k", "_w", "boat"])["q"].sum().to_dict()
+    res = {}
+    for (k, w, b), p in P2.items():
+        res.setdefault(k, {}).setdefault(int(w), {})[b] = [round(float(p), 3), round(float(P3.get((k, w, b), 0)), 3)]
+    return res
+
+
 def predict(df, prefix, models, feats, base=None):
     for tg in ["win", "top2", "top3"]:
         m = models[tg]
@@ -680,6 +711,8 @@ def main():
         print("[WARN] 展開AI:", e)
         for c in ["逃げ", "差し", "まくり", "まくり差し", "抜き"]: df["k_" + c] = np.nan
     df["jcd"] = df["jcd_i"]
+    try: LD = lead_ai(df, KEY)   # 12/13: 先頭艇別の専用モデル
+    except Exception as e: print("[WARN] 先頭艇別:", e); LD = {}
     # 万舟率・3連単配当の中央値(展示前AIの1着率から。models/manshu_*)
     from manshu import race_feats, RF
     df["jcd"] = df["jcd_i"]; rf = race_feats(df.assign(p=df["pre_win"]), "p")
@@ -707,7 +740,8 @@ def main():
                               fn=(int(r["f_now"]) if r.get("f_now") == r.get("f_now") and r.get("f_now") else None), sp=f("st_pred", 3),
                               ga=(f("rg_alert", 3) if (r.get("rg_alert_n") or 0) >= 5 else None), gn=(int(r["rg_alert_n"]) if (r.get("rg_alert_n") or 0) >= 5 else None), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))
         pw = {x["b"]: x["pw"] for x in boats}; qw = {x["b"]: x["qw"] for x in boats if x["qw"] is not None}
-        races.append(dict(j=int(jcd), v=NAME[int(jcd)], r=int(rno), dl=r0.get("deadline"), cl=r0.get("race_class"), ti=r0.get("title"),
+        _lk = tuple(r0[k] for k in KEY); _ld = LD.get(_lk) or {}
+        races.append(dict(j=int(jcd), v=NAME[int(jcd)], r=int(rno), ld={str(w): {str(b): v for b, v in d.items()} for w, d in _ld.items()}, dl=r0.get("deadline"), cl=r0.get("race_class"), ti=r0.get("title"),
                           third=("まわり足" if pick.get(int(jcd)) == "turn" else "直線"), at=at.get(f"{jcd}_{rno}"),
                           man=MAN.get((int(jcd), int(rno)), (None, None))[0], q50=MAN.get((int(jcd), int(rno)), (None, None))[1],
                           od=OD.get(f"{int(jcd)}_{int(rno)}"), res=RES.get(f"{int(jcd)}_{int(rno)}"),
