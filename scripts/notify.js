@@ -1,0 +1,30 @@
+// 12/13: ボートの通知(ntfy)。締切10分前になったレースで「イン飛びそう(危ない1号艇)」「穴党A・B」に当たるものを送る。
+// ページ(index.html)の中の判定の関数をそのまま使う(サイトの表示と同じ判定にするため)。
+//   node scripts/notify.js out_site/index.html out_site/data.json notified_<日付>.json <ntfyのトピック>
+const fs = require('fs'), https = require('https');
+const [html, dataf, statef, topic] = process.argv.slice(2);
+const src = fs.readFileSync(html, 'utf8').split('<script>').slice(1).map(s => s.split('</script>')[0]).join('\n');
+global.D = JSON.parse(fs.readFileSync(dataf, 'utf8'));
+var JC = {}, S = {}, ENT = {}, CACHE = {};
+const fn = n => { const i = src.indexOf('function ' + n + '('); if (i < 0) return ''; let d = 0, j = src.indexOf('{', i); for (;; j++) { if (src[j] == '{') d++; if (src[j] == '}') { d--; if (!d) break; } } return src.slice(i, j + 1); };
+eval(['W', 'joint', 'probs', 'oddsOf', 'mktOf', 'anaPick', 'anaOf', 'in1Of', 'pct'].map(fn).join('\n'));
+let sent = {}; try { sent = JSON.parse(fs.readFileSync(statef, 'utf8')); } catch (e) {}
+const now = new Date(Date.now() + 9 * 3600e3), nm = now.getUTCHours() * 60 + now.getUTCMinutes();
+const URL = 'https://shogun524.github.io/keiba-scraper/boat/';
+const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o)); const q = https.request({ host: 'ntfy.sh', path: '/', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': b.length } }, res => { res.resume(); res.on('end', r); }); q.on('error', e => { console.log('ntfy', e.message); r(); }); q.end(b); });
+(async () => {
+  for (const R of D.races) {
+    if (!R.dl) continue; const [h, m] = R.dl.split(':').map(Number), left = h * 60 + m - nm;
+    if (left <= 0 || left > 10) continue;
+    const key = R.j + '_' + R.r; if (sent[key]) continue;
+    let I = null, A = null; try { I = in1Of(R); } catch (e) {} try { A = anaOf(R); } catch (e) {}
+    const L = [];
+    if (I && I.weak) L.push(`⚠イン飛びそう: 1号艇 ${I.b.nm}(${I.b.cls}) 1号艇での1着率${pct(I.b.rbw, 0)} AI${pct(I.p, 0)}`);
+    if (I && I.favLose) L.push(`⚠人気のA級が負けそう: ${I.fb.b}号艇 ${I.fb.nm}(${I.fb.cls}) 負ける見込み${pct(1 - I.fp, 0)}`);
+    if (A && !A.skip && A.L.length) L.push(`🎯穴党${A.kind}: ${A.cutB.b}号艇を切る 3連単${A.L.length}点${A.syn ? ' 合成' + A.syn.toFixed(1) + '倍' : ''}\n${A.L.join(' ')}`);
+    if (!L.length) continue;
+    await post({ topic, title: `${R.v} ${R.r}R 締切${R.dl}(あと${left}分)`, message: L.join('\n'), click: `${URL}#j=${R.j}&r=${R.r}&t=ai`, tags: ['boat'] });
+    sent[key] = 1; console.log('通知', R.v, R.r, L.length);
+  }
+  fs.writeFileSync(statef, JSON.stringify(sent));
+})();
