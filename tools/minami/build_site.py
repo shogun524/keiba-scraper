@@ -146,10 +146,24 @@ def add_t3(df, data):
                         continue
                     q = mk[i] * p2[j] / d2 * p3[k] / (p3.sum() - p3[i] - p3[j])
                     t3m[i] += q; t3m[j] += q; t3m[k] += q; M2[j] += q; M3[k] += q
-        # 着順別(3連単用): オッズから出した1・2・3着の確率を、人気ごとのズレで直す(pos_cal.json)
+        # 着順別(3連単用): 1着は表の1着率と同じもの(mm_win=オッズとAIの合成。無ければオッズ)。
+        # 2・3着はそこからハーヴィル式(γ)で出し、人気ごとのズレで直す(pos_cal.json。1番人気は2着0.89倍・3着0.85倍など)
         pk = np.clip(pd.Series(g["odds_win"].values).rank(method="first").values.astype(int), 1, 8)
-        pos = {}
-        for kk, Mk in (("1", mk), ("2", M2), ("3", M3)):
+        base = g["mm_win"].values if ("mm_win" in g.columns and g["mm_win"].notna().all()) else mk
+        base = base / base.sum(); b2, b3 = base ** g2, base ** g3
+        B2 = np.zeros(n); B3 = np.zeros(n)
+        for i in range(n):
+            d2 = b2.sum() - b2[i]
+            for j in range(n):
+                if j == i:
+                    continue
+                q = base[i] * b2[j] / d2; B2[j] += q
+                d3 = b3.sum() - b3[i] - b3[j]
+                for k in range(n):
+                    if k not in (i, j):
+                        B3[k] += q * b3[k] / d3
+        pos = {"1": (base, np.ones(n))}
+        for kk, Mk in (("2", B2), ("3", B3)):
             f = np.array([PC[kk][str(x)] for x in pk]); cm = Mk * f; pos[kk] = (cm / cm.sum(), f)
         aw = g["pred_win_norm"].fillna(0).values; aw = aw / aw.sum() if aw.sum() > 0 else aw
         a3 = g["pred_top3_norm"].fillna(0).values; a3 = a3 * 3 / a3.sum() if a3.sum() > 0 else a3
