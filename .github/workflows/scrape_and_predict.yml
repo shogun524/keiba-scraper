@@ -64,9 +64,10 @@ jobs:
       - name: 予想実行
         working-directory: model
         run: |
-          for f in ../scraper/scraped_data/*_racecards_raw.jsonl; do
-            python predict.py --input "$f"
-          done
+          # 12/13: 過去の日の分(100日以上)まで毎回予想し直していて1時間近くかかっていた。取った日の分だけにする
+          DATE="${{ github.event.inputs.date }}"
+          if [ -z "$DATE" ]; then DATE=$(TZ=Asia/Tokyo date +%Y-%m-%d); fi
+          python predict.py --input "../scraper/scraped_data/${DATE}_racecards_raw.jsonl"
 
       - name: ダッシュボードHTML生成
         working-directory: model
