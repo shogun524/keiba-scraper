@@ -33,13 +33,14 @@ while [ "$(date +%s)" -lt "$END" ]; do
     timeout 300 python pipeline/nar_odds_snapshot.py --date "$DATE" --window-min 120 || true
     [ -f "docs/odds_history/odds_${DATE}.csv" ] && timeout 120 gh release upload nar-odds "docs/odds_history/odds_${DATE}.csv" --clobber || true
     (cd model && timeout 300 python generate_dashboard.py --date "$DATE") || echo "[WARN] ダッシュボードに失敗"
+    timeout 300 python tools/minami/build_site.py --date "$DATE" || echo "[WARN] 南関東サイトに失敗"   # 12/13 南関東限定サイト(docs/minami)
     git add scraper/scraped_data/ docs/
     if ! git diff --cached --quiet; then
       git -c user.name="keiba-ai-bot" -c user.email="bot@example.com" commit -q -m "オッズ更新: $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')"
       for i in 1 2 3 4; do timeout 60 git push -q && break; git fetch -q origin main; git merge -X ours --no-edit -q origin/main || { git merge --abort; sleep 5; }; done
     fi
   fi
-  sleep 540
+  sleep 120   # 12/13: 10分おき→約3分おき(南関東だけになり1回が軽くなった)
 done
 # 次の回を起動する(夜も止めずにつなぎ、朝の出馬表の取得を起こすため。GITHUB_TOKEN の workflow_dispatch は新しい実行を作れる)
 gh workflow run nar_day_loop.yml && echo "次の回を起動"

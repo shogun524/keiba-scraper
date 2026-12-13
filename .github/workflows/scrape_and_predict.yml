@@ -41,7 +41,8 @@ jobs:
           if [ -z "$DATE" ]; then
             DATE=$(TZ=Asia/Tokyo date +%Y-%m-%d)
           fi
-          python scraper_netkeiba.py --date "$DATE"
+          # 12/13: 南関東(浦和・船橋・大井・川崎)だけ取る(南関東限定サイトにしたため)
+          python scraper_netkeiba.py --date "$DATE" --tracks 浦和 船橋 大井 川崎
 
       # v3モデル用の過去の結果(リリース nar-data)。毎晩更新されるので日付をキーにキャッシュする
       - name: 日付キー
@@ -75,6 +76,7 @@ jobs:
             DATE=$(TZ=Asia/Tokyo date +%Y-%m-%d)
           fi
           python generate_dashboard.py --date "$DATE"
+          cd .. && python tools/minami/build_site.py --date "$DATE" || echo "[WARN] 南関東サイトに失敗"
 
       - name: デバッグ用スクリーンショットをアーティファクト保存
         uses: actions/upload-artifact@v4
