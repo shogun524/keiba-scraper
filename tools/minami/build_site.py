@@ -79,6 +79,13 @@ def load_odds(path):
     return tan, win, extra
 
 
+def _n(v):
+    try:
+        return int(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def results(df, out, day, now):
     """終わったレース(発走から15分以上)の結果と払戻。取れたものは results_<日付>.json に残して取り直さない"""
     path = os.path.join(out, f"results_{day}.json")
@@ -111,7 +118,9 @@ def results(df, out, day, now):
         order = [r["umaban"] for r in sorted((r for r in rows if r.get("finish") in (1, 2, 3)), key=lambda r: r["finish"])]
         mx = lambda bt: max([x["payout"] for x in pays if x["bet_type"] == bt] or [None], key=lambda v: v or 0)  # noqa: E731
         if len(order) >= 3:
-            got[rid] = {"order": order[:3], "pay": mx("3連単"), "p3f": mx("3連複"), "pu": mx("馬連")}
+            got[rid] = {"order": order[:3], "pay": mx("3連単"), "p3f": mx("3連複"), "pu": mx("馬連"),
+                        # 12/14: 当日の馬場の偏り(第2版AI)用に、各馬の着順と1角・4角の位置
+                        "rows": [[r.get("umaban"), r.get("finish"), _n(r.get("c1")), _n(r.get("c4"))] for r in rows]}
             print(f"  結果 {rid}: {order[:3]}")
     os.makedirs(out, exist_ok=True)
     json.dump(got, open(path, "w", encoding="utf-8"), ensure_ascii=False)
@@ -171,7 +180,8 @@ def add_t3(df, data):
         z = c[0] * lg(t3m) + c[1] * lg(a3) + c[2] * np.log(np.clip(ev, 0.01, 50)) + c[3] * np.log(n) + b
         t3 = 1 / (1 + np.exp(-z))
         out[rid] = {int(x): (round(float(t), 3), round(float(e), 2),
-                             [round(float(pos[k][0][i]), 3) for k in "123"], [round(float(pos[k][1][i]), 2) for k in "123"])
+                             [round(float(pos[k][0][i]), 3) for k in "123"], [round(float(pos[k][1][i]), 2) for k in "123"],
+                             round(float(t3m[i]), 3))
                     for i, (x, t, e) in enumerate(zip(u, t3, ev))}
     for r in data["races"]:
         m = out.get(str(r.get("k", "")))
@@ -179,7 +189,85 @@ def add_t3(df, data):
             continue
         for e in r["ent"]:
             if int(e["c"]) in m:
-                e["t3"], e["ev"], e["ps"], e["pf"] = m[int(e["c"])]
+                e["t3"], e["ev"], e["ps"], e["pf"], e["t3m"] = m[int(e["c"])]
+
+
+HA = [  # 波乱度: 1番人気の3着内率(第2版)ごとの、2026年の実際(1番人気が3着外・6番人気以下が3着内に来たレースの割合)
+    (0.9, 1, "とても堅い", 6, 36), (0.8, 2, "堅い", 16, 45), (0.7, 3, "普通", 23, 49), (0.6, 4, "荒れやすい", 38, 62), (0.0, 5, "大荒れ注意", 50, 70)]
+
+
+def add_nk2(df, data, day, res):
+    """12/14: 第2版AI(乗り替わり・休み明け・脚質・当日の馬場の偏りなどを足したもの)で 2着・3着・3着内 を出し直し、
+    展開・当日の偏り・危険な人気馬・波乱度を付ける。失敗しても今までの数字のまま出す"""
+    import numpy as np
+    rc = os.path.join(ROOT, "data", "nar_results.csv")
+    if not os.path.exists(rc):
+        print("[nk2] 過去の結果(data/nar_results.csv)が無いので第2版は使わない")
+        return
+    try:
+        import nk2_live
+        rows = []
+        for rid, v in (res or {}).items():
+            no = int(str(rid)[-2:])
+            for u, f, c1, c4 in v.get("rows") or []:
+                rows.append(dict(race_id=rid, race_no=no, umaban=u, finish=f, c1=c1, c4=c4))
+        f = nk2_live.predict(df, day, rc, rows)
+    except Exception as e:  # noqa: BLE001
+        print(f"[nk2] 失敗したので今までの数字のまま: {e}")
+        return
+    if f.empty:
+        return
+    F = {(str(a), int(b)): x for (a, b), x in zip(zip(f["race_id"], f["umaban"]), f.to_dict("records"))}
+    for r in data["races"]:
+        ent = [e for e in r["ent"] if (r["k"], int(e["c"])) in F]
+        if not ent:
+            continue
+        for e in ent:
+            x = F[(r["k"], int(e["c"]))]
+            old2, old3 = (e.get("ps") or [0, 0, 0])[1:], None
+            e["ps"] = [e.get("ps", [0])[0], round(float(x["p_y2"]), 3), round(float(x["p_y3"]), 3)]
+            e["t3"] = round(float(x["p_yt"]), 3)
+            # ↑↓ は「オッズとAIの1着率から普通に計算した2着・3着」との比
+            e["pf"] = [1.0] + [round(float(n / o), 2) if o else 1.0 for n, o in zip(e["ps"][1:], old2)]
+            hf, h4 = x["h_front"], x["h_c4r"]
+            e["st"] = "" if h4 != h4 else ("逃" if hf == hf and hf >= 0.4 else "先" if h4 < 0.3 else "中" if h4 < 0.6 else "差")
+            nb = []
+            if x["first_seen"]:
+                nb.append("初出走")
+            elif x["tennyu"]:
+                nb.append("転入初戦")
+            if x["days"] == x["days"] and x["days"] >= 60 and x["runs_since_lay"] == 0:
+                nb.append(f"休み明け({int(x['days'] // 7)}週)")
+            elif x["runs_since_lay"] == 1:
+                nb.append("叩き2戦目")
+            if x["jk_change"]:
+                ju = x["jk_up"]
+                nb.append("乗り替わり" + ("(勝率↑)" if ju == ju and ju >= 0.03 else "(勝率↓)" if ju == ju and ju <= -0.03 else ""))
+            dc = x["dist_chg"]
+            if dc == dc and abs(dc) >= 200:
+                nb.append(("距離延長" if dc > 0 else "距離短縮") + f"{int(abs(dc))}m")
+            wg = x["wt_vs_good"]
+            if wg == wg and abs(wg) >= 10:
+                nb.append(f"好走時より{'+' if wg > 0 else ''}{int(wg)}kg")
+            e["nb"] = nb
+        x0 = F[(r["k"], int(ent[0]["c"]))]
+        nige = [int(e["c"]) for e in ent if e.get("st") == "逃"]
+        r["nk2"] = {"nf": int(x0["n_front_r"]), "nige": nige,
+                    "bf": None if x0["cum_b_front"] != x0["cum_b_front"] else round(float(x0["cum_b_front"]), 3),
+                    "bi": None if x0["cum_b_inner"] != x0["cum_b_inner"] else round(float(x0["cum_b_inner"]), 3),
+                    "bn": int(x0["n_prev"] or 0)}
+        # 危険な人気馬・信頼できる人気馬(1〜3番人気。第2版の3着内率 ÷ オッズから計算した3着内率)
+        od = sorted([e for e in ent if e.get("od")], key=lambda e: e["od"])
+        t3m = {int(e["c"]): e.get("t3m") for e in ent}
+        for i, e in enumerate(od[:3]):
+            if e.get("t3m"):
+                e["dg"] = [i + 1, round(e["t3"] / e["t3m"], 2)]
+        if od:
+            ft = od[0]["t3"]
+            for th, lv, nm, a, b in HA:
+                if ft >= th:
+                    r["nk2"]["ha"] = [lv, nm, a, b, round(ft, 3)]
+                    break
 
 
 def main():
@@ -215,6 +303,7 @@ def main():
             r["tmx"] = max(o.values()) if o else 0
             r["tn"] = len(o)
         add_t3(df, data)
+        add_nk2(df, data, day, res)
         for r in data["races"]:
             if r["mode"] == "ai" and r["ent"] and any(e.get("od") for e in r["ent"]):
                 r["mode"] = "odds"   # 3連単のオッズはまだ無いが、単勝込みの1着率(mm_win)を使っている

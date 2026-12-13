@@ -203,7 +203,9 @@ def add_extra(df):
         df[c + "_rk"] = x.groupby(df["race_id"]).rank(ascending=c in REL_ASC, pct=True)
         df[c + "_d"] = x - x.groupby(df["race_id"]).transform("mean")
     df["n_front"] = (pd.to_numeric(df["h5_c4_ratio"], errors="coerce") <= 0.25).groupby(df["race_id"]).transform("sum")
-    win = (pd.to_numeric(df["finish"], errors="coerce") == 1).astype(float)
+    # 12/14: 予想する出走馬は着順が空(NA)。NA のままだと cumsum がその行で NaN になり、出走馬の jt_win・wk_win が
+    #   全部空になっていた(学習時は全行に着順があるので値が入る → 当日の予想だけ学習と違う入力になっていた)。着順なし=0勝として数える
+    win = (pd.to_numeric(df["finish"], errors="coerce") == 1).fillna(False).astype(float)
     jt = df["jockey_key"].astype(str) + "|" + df["trainer_key"].astype(str)
     gj = win.groupby(jt)
     df["jt_n"] = gj.cumcount()
