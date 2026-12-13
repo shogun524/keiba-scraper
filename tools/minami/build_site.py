@@ -125,6 +125,7 @@ def add_t3(df, data):
     import numpy as np
     M = json.load(open(os.path.join(HERE, "t3_model.json"), encoding="utf-8"))
     c, b, g2, g3 = M["coef"], M["b"], M["g2"], M["g3"]
+    PC = json.load(open(os.path.join(HERE, "pos_cal.json"), encoding="utf-8"))
     lg = lambda x: np.log(np.clip(x, 1e-4, 1 - 1e-4) / (1 - np.clip(x, 1e-4, 1 - 1e-4)))  # noqa: E731
     out = {}
     for rid, g in df.groupby("race_id"):
@@ -134,7 +135,7 @@ def add_t3(df, data):
         u = g["umaban"].astype(int).values
         mk = (1 / g["odds_win"].values); mk = mk / mk.sum()
         p2, p3 = mk ** g2, mk ** g3
-        n = len(mk); t3m = np.zeros(n)
+        n = len(mk); t3m = np.zeros(n); M2 = np.zeros(n); M3 = np.zeros(n)
         for i in range(n):
             for j in range(n):
                 if j == i:
@@ -144,20 +145,27 @@ def add_t3(df, data):
                     if k in (i, j):
                         continue
                     q = mk[i] * p2[j] / d2 * p3[k] / (p3.sum() - p3[i] - p3[j])
-                    t3m[i] += q; t3m[j] += q; t3m[k] += q
+                    t3m[i] += q; t3m[j] += q; t3m[k] += q; M2[j] += q; M3[k] += q
+        # 着順別(3連単用): オッズから出した1・2・3着の確率を、人気ごとのズレで直す(pos_cal.json)
+        pk = np.clip(pd.Series(g["odds_win"].values).rank(method="first").values.astype(int), 1, 8)
+        pos = {}
+        for kk, Mk in (("1", mk), ("2", M2), ("3", M3)):
+            f = np.array([PC[kk][str(x)] for x in pk]); cm = Mk * f; pos[kk] = (cm / cm.sum(), f)
         aw = g["pred_win_norm"].fillna(0).values; aw = aw / aw.sum() if aw.sum() > 0 else aw
         a3 = g["pred_top3_norm"].fillna(0).values; a3 = a3 * 3 / a3.sum() if a3.sum() > 0 else a3
         ev = aw * g["odds_win"].values
         z = c[0] * lg(t3m) + c[1] * lg(a3) + c[2] * np.log(np.clip(ev, 0.01, 50)) + c[3] * np.log(n) + b
         t3 = 1 / (1 + np.exp(-z))
-        out[rid] = {int(x): (round(float(t), 3), round(float(e), 2)) for x, t, e in zip(u, t3, ev)}
+        out[rid] = {int(x): (round(float(t), 3), round(float(e), 2),
+                             [round(float(pos[k][0][i]), 3) for k in "123"], [round(float(pos[k][1][i]), 2) for k in "123"])
+                    for i, (x, t, e) in enumerate(zip(u, t3, ev))}
     for r in data["races"]:
         m = out.get(str(r.get("k", "")))
         if not m:
             continue
         for e in r["ent"]:
             if int(e["c"]) in m:
-                e["t3"], e["ev"] = m[int(e["c"])]
+                e["t3"], e["ev"], e["ps"], e["pf"] = m[int(e["c"])]
 
 
 def main():
