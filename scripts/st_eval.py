@@ -17,6 +17,7 @@ NEW_F = ["f_now", "f_days"]
 NEW_S = ["st_pred", "st_pred_rk", "st_pred_dev", "st_pred_in1"]
 NEW_A = ["rg_gap", "rg_alert", "rg_alert_x"]
 NEW_K = ["kd_rate", "kd_rank", "kd_gap", "kd_day", "kd_cran"]   # 12/11: 勝負駆け(scripts/kakedashi.py)
+from kimarite_rate import NEW_KIM, attach_hist   # 12/14: 決まり手(逃げ率・捲られ率・差され率・まくり率など)
 
 
 def prior_mean(df, val, mask, name, k=5.0):
@@ -45,6 +46,8 @@ def main():
         f["kd_gap_last"] = f["kd_gap"] * f["kd_last"]
     f = add_flying(f, pd.read_csv("data/flying.csv"))
     f["toban"] = f["toban"].astype(float)
+    if "--kim" in sys.argv:
+        f = attach_hist(f)
     f["gap"] = f["st"] - f["ex_st"]; f["dev"] = f["st"] - f["r_st_v"]
     f[["rg_gap", "rg_gap_n"]] = prior_mean(f, "gap", f["st"].notna(), "rg_gap").values
     f[["rg_alert", "rg_alert_n"]] = prior_mean(f, "dev", f["slit_tj"] == 1, "rg_alert", k=8).values
@@ -79,6 +82,8 @@ def main():
     for nm, d in (("tr", tr), ("va", va), ("te", te)): B[nm] = {tg: BM[tg].predict(d[PRE + POST_T], raw_score=True) for tg in TG}
     res = {}; IT = {}
     VARS = (("今のAI", base), ("+F持ち", base + NEW_F), ("+F持ち+ST予測", base + NEW_F + NEW_S), ("+F持ち+ST予測+行かない選手", base + NEW_F + NEW_S + NEW_A))
+    if "--kim" in sys.argv:
+        base = [c for c in base if c not in NEW_KIM]; VARS = (("今のAI", base), ("+決まり手", base + NEW_KIM))
     if "--kd" in sys.argv:
         base = [c for c in base if c not in NEW_K]; VARS = (("今のAI", base), ("+勝負駆け(今節の得点率)", base + NEW_K))
     for name, feats in VARS:

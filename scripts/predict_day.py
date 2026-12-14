@@ -676,6 +676,13 @@ def main():
             d2 = d2.assign(_c=cc).merge(nb, on=KEY + ["_c"], how="left"); d2["st_pred_in1"] = d2["st_pred"] - d2["_sp"]; d2 = d2.drop(columns=["_c", "_sp"])
         except Exception as e:  # noqa: BLE001
             print("[WARN] ST予測:", e)
+        # 12/14: 選手ごとの決まり手(逃げ率・捲られ率・差され率・まくり率など。scripts/kimarite_rate.py)
+        if "k_nige" in f2:
+            try:
+                from kimarite_rate import attach_live
+                d2 = attach_live(d2)
+            except Exception as e:  # noqa: BLE001
+                print("[WARN] 決まり手:", e)
         for c in f2:
             if c not in d2: d2[c] = np.nan
         d2 = predict(d2, "post", M("post2"), f2, base=True)
