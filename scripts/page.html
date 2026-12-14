@@ -340,6 +340,12 @@ function anaPage(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, A
     + '<span class="tag" style="background:#C9362F;color:#fff">A 外の人気A級を切る</span> 1着の人気が一番の艇が2〜6号艇のA級で、AIの1着率がその人気の0.75倍以下(オッズが出てから)。その艇を切り、3連単を「AIの確率×オッズ」の高い順に12点(合成オッズが3倍を切る目は飛ばす)。'
     + '1〜6月 126レース 的中15%・<b>回収125%</b>、7〜12月 137レース 的中7%・<b>回収127%</b>。こういう艇は実際に人気ほど来ません(1着: 人気41%→実際35%)。ただしレースが少ないので、まだ確かめている途中です。<br>'
     + '<span class="tag" style="background:#888;color:#fff">B 1号艇を切る</span> 1号艇がA級なのにAIの1着率50%未満。1号艇を切ってAIの確率の高い順に12点。過去オッズでは回収71%(1〜6月)・112%(7〜12月)とぶれます。1号艇はそもそも人気より来ている(人気69%→実際72%)ので、Aより分が悪いです。</p>';
+  var SGL = D.races.map(function(R){ return {R:R, G:sgOf(R)}; }).filter(function(z){ return z.G && z.G.go; })
+    .sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
+  if (SGL.length) { h += '<h2 class="sec">SG・G1: 1号艇60%未満で穴の頭を狙えるレース(' + SGL.length + ')</h2>';
+    SGL.forEach(function(z){ var R = z.R, G = z.G, past = (R.dl||'') < t;
+      h += '<div class="box" style="margin:8px 0;' + (past ? 'opacity:.6' : '') + '"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl || '') + ' ' + R.v + ' ' + R.r + 'R</b></a> <span class="tag" style="background:' + G.lv[1] + ';color:#fff">' + G.lv[0] + '</span>'
+        + '<div style="margin-top:4px">1号艇 ' + pct(G.p1, 0) + ' ・ 穴の頭: ' + G.L.slice(0, 2).map(function(x){ return sq(x.b) + ' ' + x.nm + ' <small>' + pct(x.c, 0) + '</small>'; }).join(' ／ ') + '</div></div>'; }); }
   if (!L.length) h += '<div class="empty">今日は当たるレースがありません</div>';
   L.forEach(function(z){ var R = z.R, A = z.A, past = (R.dl||'') < t;
     h += '<div class="box" style="margin:8px 0;' + (past ? 'opacity:.6' : '') + '"><div style="display:flex;justify-content:space-between;align-items:baseline"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl || '') + ' ' + R.v + ' ' + R.r + 'R</b></a>'
@@ -750,6 +756,25 @@ function ysBox(R){ var Y = (D.ys || {})[R.j]; if (!Y || !R.boats.some(function(b
     h += '</tbody></table>'; }
   return h + '<a class="btn ghost" data-ysall="1">' + (S.ysAll ? 'この節の全員を閉じる' : 'この節の全員(' + Y.n + '人)を見る') + '</a><p class="note">節の初日(' + Y.d0 + ')の出走表だけで、この節で予選を突破する(準優勝戦か優勝戦に乗る)確率。突破しそうなのは約' + Y.k + '人。材料は勝率・級別・モーター・節の中での順位・節のレベル・初日のレース・過去の予選突破率など。'
     + '2026年の719節で確認: 突破しそうな人数ぶん上から選ぶと68.7%が突破(勝率の順だと67.1%)。<span style="color:#1F6FB2">意外な突破候補</span>(勝率の順では圏外・AIでは圏内)は52%が突破(同じ勝率帯の全体は21%)、<span style="color:#C9362F">上位なのに危ない</span>(勝率で上位半分・AIは50%未満)は39%しか突破しない(上位半分の全体は78%)。</p>'; }
+// 12/14: SG・G1専用「穴の頭」。SG・G1は1号艇が65%前後と強く、2〜6号艇の1着率が小さく並んで比べにくい。
+//   1号艇が負けたときに、2〜6号艇のどれが勝つか(AIの1着率を1号艇以外で合計100%に直したもの)と、穴狙いに向くレースかを出す。
+//   2026年のSG・G1級(その日その場の出場選手の7割以上がA1)約3,000レースで確かめた数字つき
+function isSG(R){ if (R.gr == 'SG' || R.gr == 'G1') return true;
+  var B = D.races.filter(function(z){ return z.j == R.j; }).reduce(function(a, z){ return a.concat(z.boats); }, []);
+  return B.length >= 30 && B.filter(function(x){ return x.cls == 'A1'; }).length / B.length >= 0.7; }
+function sgOf(R, m){ if (!isSG(R)) return null; var w = W(R, m), p1 = w[1]; if (p1 == null) return null;
+  var L = R.boats.filter(function(x){ return x.b != 1 && w[x.b] != null; }).map(function(x){ return {b:x.b, nm:x.nm, c:w[x.b] / (1 - p1)}; }).sort(function(a, b){ return b.c - a.c; });
+  var lv = p1 < 0.5 ? ['穴狙い向き', '#C9362F', 59, 31, 115] : p1 < 0.6 ? ['穴狙いもあり', '#E06A2C', 48, 21, 103] : p1 < 0.7 ? ['1号艇が有力', '#555', 34, 13, 71] : ['1号艇がかなり有力', '#1F6FB2', 24, 8, 56];
+  return {p1:p1, L:L, lv:lv, go:p1 < 0.6}; }
+function sgBox(R, m){ var S2 = sgOf(R, m); if (!S2) return '';
+  var h = '<div class="box" style="margin:10px 0"><b>SG・G1 穴の頭</b> <span class="tag" style="background:' + S2.lv[1] + ';color:#fff">' + S2.lv[0] + '</span>'
+    + '<div style="margin-top:4px">1号艇の1着率 <b>' + pct(S2.p1, 0) + '</b> → 1号艇が負けるのは約' + pct(1 - S2.p1, 0) + '</div>'
+    + '<table class="t" style="margin-top:6px"><thead><tr><th>枠</th><th>レーサー</th><th>1号艇が負けたときの1着率</th></tr></thead><tbody>';
+  S2.L.forEach(function(x, i){ h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td class="rc"><b>' + x.nm + '</b></td><td style="' + (i == 0 ? 'background:#F7C9C6;font-weight:800' : i == 1 ? 'background:#FCEFC7' : '') + '">' + pct(x.c, 0) + '</td></tr>'; });
+  return h + '</tbody></table><p class="note" style="padding:4px 0 0">2026年のSG・G1級(約3,000レース)で、1号艇の1着率がこの段のレースは: 1号艇が負けた ' + S2.lv[2] + '%、'
+    + 'この表の1位(赤)が1着 ' + S2.lv[3] + '%、その単勝を買った回収 ' + S2.lv[4] + '%。'
+    + '1号艇が負けたレースだけで見ると、表の1位が勝ったのは40%(当てずっぽうなら20%)。SG・G1専用に作り直したAIも試したが、全レースで学んだ今のAIより当たらなかったので、今のAIの数字を1号艇以外で並べ直している。'
+    + '<b>1号艇60%未満のレースで表の1位の単勝</b>: 1〜6月 回収95%・7〜12月 115%(計682レース)。まだレースが少なく、ぶれは大きい。</p></div>'; }
 function pAI(R){
   var has = R.tri_post.length > 0, m = S.ai || (has ? 'post' : 'pre'); if (m == 'post' && !has) m = 'pre';
   var h = '<div class="seg"><a data-ai="pre" class="' + (m == 'pre' ? 'on' : '') + '">展示前AI</a><a data-ai="post" class="' + (m == 'post' ? 'on' : '') + (has ? '' : ' dis') + '">展示後AI' + (has ? '' : '(展示後に)') + '</a></div>';
@@ -805,6 +830,7 @@ function pAI(R){
       h += '<tr><td class="wk w' + x.b + '">' + x.b + '</td>' + radio(x.b, false) + '<td class="rc">' + nmF(x) + '</td>' + cols.map(function(i){ return cel(r.v[i], i); }).join('') + '</tr>'; });
     h += '</tbody></table><p class="note">列ごとに一番高いところがオレンジ、2番目が黄色。</p>';
   }
+  var _i = h.indexOf('</div>') + 6; h = h.slice(0, _i) + sgBox(R, m) + h.slice(_i);   // 12/14 SG・G1 穴の頭(タブのすぐ下)
   h += '<p class="note">展示前AI: 出走表と選手のその枠・その場の過去成績から。展示後AI: さらに展示タイム・スタ展・体重・チルト・オリジナル展示・sum理論(場ごとの効き方)を足したもの。2-3着は2着か3着に来る確率(3連対率−1着率)。「展示前から±」は2つのAIの1着率の差で、sumの値だけで動くものではありません(6艇の合計を100%にそろえるので、ほかの艇が悪いと上がることもあります)。</p>';
   return h; }
 // 数字の大きさで背景に色(0→白、mx以上→いちばん濃い)。c: r=赤 b=青 g=緑
