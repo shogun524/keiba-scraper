@@ -66,7 +66,7 @@ def run():
     t0 = time.time()
     f = prep(); nR, nM, nV = f.rk.max() + 1, f.mk.max() + 1, 144
     f["y_tj"] = np.nan; f["y_t3"] = np.nan
-    yms = sorted(f.ym.unique()); res = {"tj": np.full(len(f), np.nan), "t3": np.full(len(f), np.nan)}
+    yms = sorted(f.ym.unique()); res = {"tj": np.full(len(f), np.nan), "t3": np.full(len(f), np.nan)}; lastb = {}
     for i, ym in enumerate(yms):
         if i < WIN: continue
         tr_m = yms[i - WIN:i]; idx_te = np.where(f.ym.values == ym)[0]
@@ -74,7 +74,7 @@ def run():
         for tg, okc, ycol in (("tj", "tj_ok", "tenji"), ("t3", "t3_ok", "top3")):
             tr = f[f.ym.isin(tr_m) & f.groupby("rid")[okc].transform("all")]
             X, _ = design(tr, nR, nM, nV); y = ydem(tr, ycol)
-            b = lsqr(X, y, damp=0.5 if tg == "t3" else 0.05, iter_lim=300)[0]
+            b = lsqr(X, y, damp=0.5 if tg == "t3" else 0.05, iter_lim=300)[0]; lastb[tg] = b
             # 選手・コース・体重チルトの分だけ(モーターの分は使わない)で、その月のレースの「残り」を出す
             okte = te.groupby("rid")[okc].transform("all").values
             g = te[okte]
@@ -102,8 +102,18 @@ def run():
     for (j, mt), g in last.groupby(["jcd", "motor"]):
         a, b = g.r_tj.dropna(), g.r_t3.dropna()
         M.setdefault(str(j), {})[str(int(mt))] = [round(a.sum() / (len(a) + K_TJ), 4), round(b.sum() / (len(b) + K_T3), 4), int(len(b))]
+    # 毎日の足し込み用(motor_pure_update.py): 最後の月の「選手の力・場×コース・体重チルト」の係数と、今の期のモーターごとの合計・件数
+    tob = f.drop_duplicates("rk").set_index("rk")["toban"]
+    C = {tg: dict(racer={str(int(tob[i])): round(float(b[i]), 5) for i in tob.index},
+                  vc=[round(float(x), 5) for x in b[nR:nR + nV]], z=[float(x) for x in b[nR + nV + nM:]]) for tg, b in lastb.items()}
+    A = {}
+    for (j, mt), g in last.groupby(["jcd", "motor"]):
+        a, b = g.r_tj.dropna(), g.r_t3.dropna()
+        A.setdefault(str(j), {})[str(int(mt))] = [round(float(a.sum()), 5), int(len(a)), round(float(b.sum()), 5), int(len(b))]
+    start = {str(j): str(int(g.date.min())) for j, g in last.groupby("jcd")}
     os.makedirs("snap", exist_ok=True)
-    json.dump(dict(asof=str(f.date.max()), motor=M), open("snap/motor_pure.json", "w"), separators=(",", ":"))
+    json.dump(dict(asof=str(f.date.max()), motor=M, acc=A, start=start, k=[K_TJ, K_T3]), open("snap/motor_pure.json", "w"), separators=(",", ":"))
+    json.dump(C, open("snap/motor_pure_coef.json", "w"), separators=(",", ":"))
     print("done", f"{time.time() - t0:.0f}s")
 
 if __name__ == "__main__":

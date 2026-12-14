@@ -4,6 +4,10 @@ set -u
 START=$(date +%s); LASTPUSH=0
 git config --global user.name "github-actions[bot]"; git config --global user.email "github-actions[bot]@users.noreply.github.com"
 git clone -q --depth 1 -b main "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site_repo
+# 12/14: モーターの素質指数に、前日までのまだ足していない日を足す(サイトの day_*.json から)。変わったら boat ブランチに保存
+if python scripts/motor_pure_update.py site_repo/docs/boat && ! git diff --quiet -- snap/motor_pure.json; then
+  git add snap/motor_pure.json && git commit -qm "モーター素質指数 $(TZ=Asia/Tokyo date +%m-%d)" && for i in 1 2 3; do git pull -q --rebase origin boat && git push -q origin HEAD:boat && break; sleep 5; done
+fi
 # 前日の結果ページ用(day_前日.json)がなければ一度だけ作る
 Y=$(TZ=Asia/Tokyo date -d yesterday +%F); T0=$(TZ=Asia/Tokyo date +%F)
 for DD in $Y $T0; do
