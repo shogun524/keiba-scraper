@@ -8,7 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          pip install -q requests
+          pip install -q requests pandas numpy
           cd pipeline && python - <<'PY'
           import requests, re
           from nar_tri_backfill import parse
