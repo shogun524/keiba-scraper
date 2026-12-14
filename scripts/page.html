@@ -826,13 +826,6 @@ function pAI(R){
       + '<td class="pc"><b>' + pct(x[k[0]]) + '</b><div class="bar"><i style="width:' + Math.round(x[k[0]]*100) + '%"></i></div>' + (d != null ? '<span class="dlt ' + (d >= 0 ? 'u' : 'd') + '">展示前から' + (d >= 0 ? '+' : '') + (d*100).toFixed(1) + '</span>' : '') + (m == 'post' && x.sd != null && Math.abs(x.sd) >= .0005 ? '<span class="dlt" style="color:' + (x.sd >= 0 ? '#1F6FB2' : '#888') + '">うちsum' + (x.sd >= 0 ? '+' : '') + (x.sd*100).toFixed(1) + '</span>' : '') + '</td>'
       + (hasSP ? spCell(x) : '') + '<td><b>' + pct(Math.max(0, x[k[2]] - x[k[0]]), 0) + '</b></td><td>' + pct(x[k[1]], 0) + '</td><td>' + pct(x[k[2]], 0) + '</td></tr>'; });
   h += '</tbody></table>' + (m == 'post' && B.some(function(x){ return x.sd != null; }) ? '<p class="note"><b style="color:#1F6FB2">うちsum</b> = 展示後AIの1着率のうち、sum(展示タイム+周回+直線/まわり足)で上がった・下がった分(6艇ともsumがレース平均だったときとの差)。</p>' : '') + (hasSP ? '<p class="note">予測ST = 本番のスタートの予測(スタ展のST・その選手のふだんのST・本番でどれだけ遅れるか・F持ちかなどから。外れは平均0.05秒ほど)。赤=一番速い、黄=2番目。</p>' : '');
-  // 12/14: 単勝・複勝の期待値(AIの確率 × 締切前の実際のオッズ)。ボートの複勝は2着まで。1.0を超えると理論上は割安
-  if (R.od && R.od.tan && Object.keys(R.od.tan).length) { var ev = function(v){ return v == null ? '<td>-</td>' : '<td style="' + (v >= 1 ? 'color:#C9362F;font-weight:800' : v >= .9 ? 'font-weight:700' : 'color:#888') + '">' + v.toFixed(2) + '</td>'; };
-    h += '<div class="box"><h3>単勝・複勝の期待値(AI × 実際のオッズ)</h3><table class="t"><thead><tr><th>枠</th><th>単勝</th><th>単勝期待値</th><th>複勝</th><th>複勝期待値</th></tr></thead><tbody>'
-      + B.map(function(x){ var t = R.od.tan[x.b], f = R.od.fuku ? R.od.fuku[x.b] : null;
-        return '<tr><td class="wk w' + x.b + '">' + x.b + '</td><td>' + (t || '-') + '</td>' + ev(t ? x[k[0]] * t : null) + '<td>' + (f || '-') + '</td>' + ev(f ? x[k[1]] * f : null) + '</tr>'; }).join('')
-      + '</tbody></table><p class="note" style="padding:4px 0 0">期待値 = AIの1着率(複勝は2連対率) × 締切前の実際のオッズ。1.0以上(赤)は理論上割安。'
-      + '確かめた範囲では、AIで1号艇が1位のときの1号艇の単勝・複勝が回収97%前後、2・3号艇がエンジン1位で1号艇が弱いときの複勝が97〜98%(2026年)。100%を超える買い方はまだ見つかっていない。</p></div>'; }
   if (m == 'post') h += sumPerf(R);   // 12/10: 選手ごとのsumの成績もAI予想タブに
   h += ysBox(R);
   var fl = inFly(R);
