@@ -73,6 +73,8 @@ def load_odds(path):
             tan[rid] = {"odds": {c: float(o) for c, o in zip(g["combo"], g["odds"])}}
         elif bet == "単勝":
             win[rid] = {int(c): float(o) for c, o in zip(g["combo"], g["odds"])}
+        elif bet == "3連複":   # 12/14 的中重視の買い目の合成オッズ用
+            extra["trio"][rid] = {"-".join(map(str, sorted(int(x) for x in c.split("-")))): round(float(o), 1) for c, o in zip(g["combo"], g["odds"])}
         elif bet in ("馬連", "ワイド"):
             extra["uren" if bet == "馬連" else "wide"][rid] = {
                 "-".join(map(str, sorted(int(x) for x in c.split("-")))): round(float(o), 1) for c, o in zip(g["combo"], g["odds"])}

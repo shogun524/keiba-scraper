@@ -113,6 +113,17 @@ def main():
                     break
         except Exception as e:  # noqa: BLE001
             print(f"  [{rid}] 3連単 取得失敗: {e}")
+        # 12/14: 3連複(全部の組。100組ずつ)。的中重視の買い目の合成オッズ用
+        try:
+            for off in (0, 100, 200, 300, 400, 500):
+                th = http_get(TRI_URL.replace("type=b8", "type=b7").format(rid=rid, n=off), referer=f"https://nar.netkeiba.com/odds/index.html?type=b7&race_id={rid}")
+                got = tri_parse(th)
+                rows += [(ts, rid, "3連複", "-".join(map(str, sorted(int(x) for x in c.split("-")))), o, np.nan, nk) for c, o, nk in got]
+                time.sleep(0.5)
+                if len(got) < 100:
+                    break
+        except Exception as e:  # noqa: BLE001
+            print(f"  [{rid}] 3連複 取得失敗: {e}")
         print(f"  [{rid}] 単勝{len(win_odds.get(rid, {}))}頭")
 
     new = pd.DataFrame(rows, columns=HIST_COLS)
