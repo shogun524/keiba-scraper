@@ -97,7 +97,9 @@ def results(df, out, day, now):
         got = {}
     todo = []
     for rid, g in df.groupby("race_id"):
-        if rid in got:
+        # 12/14: 結果が出た直後はコーナー通過順がまだ載っていないことがある(当日の馬場の偏りが一日中出なかった)。
+        #   通過順が取れていないレースは、取れるまで取り直す
+        if rid in got and any(x[3] is not None for x in got[rid].get("rows") or []):
             continue
         try:
             h, m = map(int, str(g["post_time"].iloc[0]).split(":")[:2])
@@ -120,6 +122,8 @@ def results(df, out, day, now):
         order = [r["umaban"] for r in sorted((r for r in rows if r.get("finish") in (1, 2, 3)), key=lambda r: r["finish"])]
         mx = lambda bt: max([x["payout"] for x in pays if x["bet_type"] == bt] or [None], key=lambda v: v or 0)  # noqa: E731
         if len(order) >= 3:
+            if rid in got:
+                print(f"  通過順を取り直し {rid}: {sum(1 for r in rows if r.get('c4') not in (None, ''))}頭")
             got[rid] = {"order": order[:3], "pay": mx("3連単"), "p3f": mx("3連複"), "pu": mx("馬連"),
                         # 12/14: 当日の馬場の偏り(第2版AI)用に、各馬の着順と1角・4角の位置
                         "rows": [[r.get("umaban"), r.get("finish"), _n(r.get("c1")), _n(r.get("c4"))] for r in rows]}
