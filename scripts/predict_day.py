@@ -107,6 +107,13 @@ def attach_mi(df):
     df["fi_top3"] = [v[0] if v else 0.0 for v in r]; df["fi_win"] = [v[1] if v else 0.0 for v in r]; df["fi_n"] = [v[2] if v else 0 for v in r]
     for c in ("mi_top3", "fi_top3"):
         g = df.groupby(KEY)[c]; df[c + "_rk"] = g.rank(ascending=False, method="min"); df[c + "_dev"] = df[c] - g.transform("mean")
+    # 12/15: 新しいモーター素質指数(選手の力・相性を抜き、直近重視)。snap/motor_pure.json の [展示(秒,マイナスほど速い), 3着内の上乗せ, 走数]。AI(post2)の特徴量
+    try: MP = json.load(open("snap/motor_pure.json"))["motor"]
+    except Exception: MP = {}
+    v = [((MP.get(str(int(j))) or {}).get(str(int(x))) if pd.notna(x) else None) for j, x in zip(df["jcd"], df["motor"])]
+    df["mp_tj"] = [-v_[0] if v_ else 0.0 for v_ in v]; df["mp_t3"] = [v_[1] if v_ else 0.0 for v_ in v]; df["mp_n"] = [float(v_[2]) if v_ else 0.0 for v_ in v]
+    for c in ("mp_tj", "mp_t3"):
+        g = df.groupby(KEY)[c]; df[c + "_dev"] = df[c] - g.transform("mean"); df[c + "_rk"] = g.rank(ascending=False, method="min")
     return df
 
 def parse_official(t):

@@ -95,6 +95,16 @@ def main():
             return d
         tr, va, te = _j(tr), _j(va), _j(te)
         base = [c for c in json.load(open("models/post2_feats.json")) if c not in NEW_U]; VARS = (("今のAI", base), ("+タイムのくせ", base + NEW_U))
+    if "--mpure" in sys.argv:   # 12/15: 新しいモーター素質指数(選手の力・相性を抜き、直近重視)。scripts/motor_pure.py → /tmp/mpure_feat.parquet
+        MPF = pd.read_parquet("/tmp/mpure_feat.parquet"); NEW_M = [c for c in MPF.columns if c not in ("date", "jcd", "rno", "boat")]
+        def _m(d):
+            k = pd.DataFrame({"date": d["date"].values, "jcd": d["jcd"].astype(int).values.astype("int16"), "rno": d["rno"].values.astype("int16"), "boat": d["boat"].values.astype("int16")})
+            x = k.merge(MPF, on=["date", "jcd", "rno", "boat"], how="left")
+            for c in NEW_M: d[c] = x[c].values
+            return d
+        tr, va, te = _m(tr), _m(va), _m(te); f = _m(f)
+        base = [c for c in json.load(open("models/post2_feats.json")) if c not in NEW_M]
+        VARS = (("今のAI", base), ("+新モーター指数", base + NEW_M))
     for name, feats in VARS:
         out = {}; IT[name] = {}
         for tg in TG:
