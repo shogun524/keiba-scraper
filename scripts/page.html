@@ -333,6 +333,17 @@ function anaOf(R){ var w = W(R), MK = mktOf(R);
   var Y = anaPick(R, 1, 'ai'); return {kind:'B', cutB:b1, p1:p1, m1:MK ? MK.w['1'] : null, L:Y.L, syn:Y.syn, hit:Y.hit, skip:!Y.L.length, b1:b1}; }
 function anaRes(R, A){ var X = R.res; if (!X || !X.order || X.order.length < 3) return '-'; var k = X.order.slice(0, 3).map(function(z){ return z.b; }).join('-');
   return A.L.indexOf(k) >= 0 ? '<b style="color:#C9362F">的中 ' + k + '</b>' + (function(){ var q = (X.pay || []).filter(function(x){ return x.bt == '3連単'; })[0]; return q ? '<br>' + yen(q.y || q.yen || q.v) : ''; })() : '<span style="color:#888">' + k + '</span>'; }
+// 12/14: 頭は固いのにヒモ(2・3着)が荒れそうなレース。AIの1着率1位が50%以上で、残り5艇のAIの3着内率がそろっている(ばらつき0.158以下=上位2割)。
+//   2026年で確かめた: 1〜6月 3,420レース・7〜12月 2,888レースで、頭が1着のときの3連単の中央値 1,690円・1,710円(ふつうは1,250円)、
+//   頭が1着かつ3,000円以上 14.4%・15.1%(ふつう11.8%)、頭→全→全(20点)の回収 80%・80%(ふつう72%)
+function himoOf(R){ var post = R.boats.some(function(x){ return x.qw != null; }), kw = post ? 'qw' : 'pw', k3 = post ? 'q3' : 'p3';
+  var B = R.boats.filter(function(x){ return x[kw] != null && x[k3] != null; }); if (B.length != 6) return null;
+  var sw = B.reduce(function(a, x){ return a + x[kw]; }, 0), s3 = B.reduce(function(a, x){ return a + x[k3]; }, 0);
+  var o = B.slice().sort(function(a, b){ return b[kw] - a[kw]; }), h = o[0], ph = h[kw] / sw; if (ph < 0.5) return null;
+  var r = o.slice(1).map(function(x){ return x[k3] / s3 * 3; }), m = r.reduce(function(a, v){ return a + v; }, 0) / 5;
+  var sd = Math.sqrt(r.reduce(function(a, v){ return a + (v - m) * (v - m); }, 0) / 4);
+  return {h:h, ph:ph, sd:sd, go:sd <= 0.158, post:post}; }
+function himoTag(R){ var X = himoOf(R); return X && X.go ? '<span class="tag" style="background:#7B3FB2;color:#fff">ヒモ荒れ</span>' : ''; }
 function anaPage(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, A:anaOf(R)}; }).filter(function(z){ return z.A; });
   L.sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : a.R.dl > b.R.dl ? 1 : a.R.j - b.R.j; });
   var h = '<h2 class="sec">穴党の買い方: 人気なのに負けそうな艇を切る(' + L.length + 'レース)</h2>'
@@ -340,6 +351,17 @@ function anaPage(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, A
     + '<span class="tag" style="background:#C9362F;color:#fff">A 外の人気A級を切る</span> 1着の人気が一番の艇が2〜6号艇のA級で、AIの1着率がその人気の0.75倍以下(オッズが出てから)。その艇を切り、3連単を「AIの確率×オッズ」の高い順に12点(合成オッズが3倍を切る目は飛ばす)。'
     + '1〜6月 126レース 的中15%・<b>回収125%</b>、7〜12月 137レース 的中7%・<b>回収127%</b>。こういう艇は実際に人気ほど来ません(1着: 人気41%→実際35%)。ただしレースが少ないので、まだ確かめている途中です。<br>'
     + '<span class="tag" style="background:#888;color:#fff">B 1号艇を切る</span> 1号艇がA級なのにAIの1着率50%未満。1号艇を切ってAIの確率の高い順に12点。過去オッズでは回収71%(1〜6月)・112%(7〜12月)とぶれます。1号艇はそもそも人気より来ている(人気69%→実際72%)ので、Aより分が悪いです。</p>';
+  var HL = D.races.map(function(R){ return {R:R, X:himoOf(R)}; }).filter(function(z){ return z.X && z.X.go; })
+    .sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
+  h += '<h2 class="sec">頭は固いのにヒモが荒れそう(' + HL.length + 'レース)</h2><p class="note" style="padding-top:0">AIの1着率1位が50%以上で、残り5艇のAIの3着内率がそろっている(ばらつきが小さい上位2割)レース。'
+    + '2026年(1〜6月 3,420レース／7〜12月 2,888レース)で: 頭が1着のときの3連単の中央値 <b>1,690円／1,710円</b>(ふつうは1,250円)、頭1着で3,000円以上 14%／15%(ふつう12%)、'
+    + '<b>頭→全→全(20点)の回収 80%／80%</b>(ふつう72%)。頭は固定して、2・3着は広く。100%は超えていないので、点数の目安として。</p>';
+  if (!HL.length) h += '<div class="empty">今のところありません(展示が終わると増えます)</div>';
+  HL.forEach(function(z){ var R = z.R, X = z.X, past = (R.dl||'') < t;
+    h += '<div class="box" style="margin:8px 0;' + (past ? 'opacity:.6' : '') + '"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl || '') + ' ' + R.v + ' ' + R.r + 'R</b></a> ' + (X.post ? '' : '<small>(展示前)</small>')
+      + '<div style="margin-top:4px">頭 ' + sq(X.h.b) + ' ' + X.h.nm + ' <b>' + pct(X.ph, 0) + '</b> ・ ヒモのばらつき ' + X.sd.toFixed(3) + '</div>'
+      + '<div style="margin-top:2px"><small>買い方の例: ' + X.h.b + '→全→全(20点)</small></div>'
+      + '<div style="margin-top:2px">結果: ' + (R.res && R.res.order && R.res.order[0] ? R.res.order.slice(0, 3).map(function(z){ return z.b; }).join('-') + (R.res.pay ? ' ' + ((R.res.pay.filter(function(p){ return p.bt == '3連単'; })[0] || {}).y || '').toLocaleString() + '円' : '') : '-') + '</div></div>'; });
   var SGL = D.races.map(function(R){ return {R:R, G:sgOf(R)}; }).filter(function(z){ return z.G && z.G.go; })
     .sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
   if (SGL.length) { h += '<h2 class="sec">SG・G1: 1号艇60%未満で穴の頭を狙えるレース(' + SGL.length + ')</h2>';
