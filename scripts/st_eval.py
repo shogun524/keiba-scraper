@@ -86,6 +86,15 @@ def main():
         base = [c for c in base if c not in NEW_KIM]; VARS = (("今のAI", base), ("+決まり手", base + NEW_KIM))
     if "--kd" in sys.argv:
         base = [c for c in base if c not in NEW_K]; VARS = (("今のAI", base), ("+勝負駆け(今節の得点率)", base + NEW_K))
+    if "--kuse" in sys.argv:   # 12/14: 選手ごとのタイムのくせ(展示・一周・まわり足・直線・新加速・sum)。/tmp/kuse.parquet(前日までの値)
+        KU = pd.read_parquet("/tmp/kuse_feat.parquet"); NEW_U = [c for c in KU.columns if c not in ("date", "jcd", "rno", "boat")]
+        def _j(d):
+            k = pd.DataFrame({"date": d["date"].values, "jcd": d["jcd"].astype(int).values.astype("int16"), "rno": d["rno"].values.astype("int16"), "boat": d["boat"].values.astype("int16")})
+            x = k.merge(KU, on=["date", "jcd", "rno", "boat"], how="left")
+            for c in NEW_U: d[c] = x[c].values
+            return d
+        tr, va, te = _j(tr), _j(va), _j(te)
+        base = [c for c in json.load(open("models/post2_feats.json")) if c not in NEW_U]; VARS = (("今のAI", base), ("+タイムのくせ", base + NEW_U))
     for name, feats in VARS:
         out = {}; IT[name] = {}
         for tg in TG:
