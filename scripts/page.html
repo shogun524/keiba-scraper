@@ -388,9 +388,23 @@ function ksWeakOf(R){ if (!R.boats.some(function(x){ return x.qw != null; })) re
   var w = W(R, 'post'), s = 0; R.boats.forEach(function(x){ s += w[x.b] || 0; }); var p1 = (w[1] || 0) / (s || 1);
   var o1 = L.filter(function(o){ return o.x.b == 1; })[0], top = L.filter(function(o){ return o.rk == 1; })[0]; if (!o1 || !top) return null;
   return p1 < 0.4 && o1.rk >= 2 ? {p1:p1, rk:o1.rk, top:top.x} : null; }
+// 12/14: 2〜6号艇が頭に来そうなレース。展示後AIで 1号艇の1着率40%未満 かつ 2〜6号艇で一番の艇の1着率35%以上。
+//   2026年(学習に使っていないAI)で1日約14レース。1号艇が負けた78%、その艇が1着 47%(1〜6月)／47%(7〜12月)、その艇の単勝の回収 96%／94%
+function headOf(R){ if (!R.boats.some(function(x){ return x.qw != null; })) return null;
+  var w = W(R, 'post'), s = 0; R.boats.forEach(function(x){ s += w[x.b] || 0; }); if (!s) return null;
+  var p1 = (w[1] || 0) / s, o = R.boats.filter(function(x){ return x.b != 1; }).sort(function(a, b){ return (w[b.b] || 0) - (w[a.b] || 0); }), h = o[0], ph = (w[h.b] || 0) / s;
+  return p1 < 0.4 && ph >= 0.35 ? {p1:p1, h:h, ph:ph} : null; }
 function in1Page(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, I:in1Of(R)}; }).filter(function(z){ return z.I && (z.I.weak || z.I.favLose); });
   var KW = D.races.map(function(R){ var X = null; try { X = ksWeakOf(R); } catch (e) {} return {R:R, X:X}; }).filter(function(z){ return z.X; })
     .sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
+  var HD = D.races.map(function(R){ var X = null; try { X = headOf(R); } catch (e) {} return {R:R, X:X}; }).filter(function(z){ return z.X; })
+    .sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
+  var hdh = '<h2 class="sec">2〜6号艇が頭に来そう(' + HD.length + 'レース)</h2><p class="note" style="padding-top:0">展示後AIで1号艇の1着率が40%未満、かつ2〜6号艇で一番の艇の1着率が35%以上。締切10分前に通知します。'
+    + '2026年(学習に使っていないAI): 1日約14レース、1号艇が負けた <b>78%</b>、その艇が1着 <b>47%／47%</b>(1〜6月／7〜12月)、その艇の単勝の回収 96%／94%。</p>';
+  if (!HD.length) hdh += '<div class="empty">今のところありません(展示が終わると出ます)</div>';
+  HD.forEach(function(z){ var R = z.R, X = z.X, past = (R.dl||'') < t;
+    hdh += '<div class="box" style="margin:6px 0;' + (past ? 'opacity:.6' : '') + '"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl||'') + ' ' + R.v + ' ' + R.r + 'R</b></a>'
+      + ' 頭候補 ' + sq(X.h.b) + ' <b>' + X.h.nm + '</b> <b style="color:#C9362F">' + pct(X.ph, 0) + '</b> ・ 1号艇 ' + pct(X.p1, 0) + ' ・ 結果 ' + in1Res(R) + '</div>'; });
   var kwh = '<h2 class="sec">1号艇がAIでも新加速でも弱い(' + KW.length + 'レース)</h2><p class="note" style="padding-top:0">展示後AIの1号艇の1着率が40%未満で、新加速(エンジンパワー)でも1位でないレース。締切10分前に通知します。'
     + '2026年(1〜6月 5,364レース／7〜12月 4,799レース): 1号艇の1着 <b>27%／27%</b>(ふつう55%)、万舟 18%／18%(ふつう16%)、3連単の中央値 3,600円／3,490円(ふつう2,450円)。'
     + 'AIの1着率が40%未満なら、新加速が1位かどうかで1号艇の1着はほとんど変わらなかった(AIがもう展示を見ているため)。1日に30レースほど出ます。</p>';
@@ -402,7 +416,7 @@ function in1Page(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, I
   var h = '<h2 class="sec">危ない1号艇・負けそうな人気のA級(' + L.length + 'レース)</h2>';
   h += '<p class="note" style="padding-top:0"><span class="tag" style="background:#7A3FB0;color:#fff">人気のA級が負けそう</span> 3連単のオッズで1着の人気が一番の艇(オッズが出る前は1号艇)がA級なのに、AIの1着率が45%未満(負ける見込み55%以上)。2026年(学習に使っていない期間)、A級でAIの1着率45%未満の艇は、実際もAIどおりしか1着にならない(AI 34%→実際36%、AI 43%→43%)。<br><span class="tag" style="background:#C9362F;color:#fff">A級なのにイン弱い</span> A級なのに、その選手が1号艇で1着になった率(2022年から・10走以上)が50%未満。2026年(学習に使っていない期間)、A級の1号艇は全体で68%が1着なのに、これに当たる1号艇は<b>52%</b>(1〜6月51%・7〜12月52%)しか1着にならない。<br>'
     + '</p>';
-  h = kwh + h;
+  h = hdh + kwh + h;
   if (!L.length) h += '<div class="empty">今日は当たるレースがありません</div>';
   else { h += '<table class="t"><thead><tr><th>締切</th><th>レース</th><th>1号艇</th><th>1号艇での<br>1着率</th><th>AIの<br>1着率</th><th>単勝<br>(人気の見込み)</th><th>結果</th></tr></thead><tbody>';
     L.forEach(function(z){ var R = z.R, I = z.I, b = I.b, past = (R.dl||'') < t;
