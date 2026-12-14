@@ -258,12 +258,14 @@ def add_nk2(df, data, day, res):
                     "bn": int(x0["n_prev"] or 0)}
         # 危険な人気馬・信頼できる人気馬(1〜3番人気。第2版の3着内率 ÷ オッズから計算した3着内率)
         od = sorted([e for e in ent if e.get("od")], key=lambda e: e["od"])
-        t3m = {int(e["c"]): e.get("t3m") for e in ent}
+        for e in ent:
+            x = F[(r["k"], int(e["c"]))]
+            e["t3m"] = round(float(x["mk_yt"]), 3)    # オッズだけから見た3着内率(ロジスティック。2024〜26年で合わせたもの)
+            e["t3r"] = round(float(x["raw_yt"]), 3)   # 第2版の3着内率(レース内でそろえる前)
         for i, e in enumerate(od[:3]):
-            if e.get("t3m"):
-                e["dg"] = [i + 1, round(e["t3"] / e["t3m"], 2)]
+            e["dg"] = [i + 1, round(e["t3r"] / e["t3m"], 2)]
         if od:
-            ft = od[0]["t3"]
+            ft = od[0]["t3r"]
             for th, lv, nm, a, b in HA:
                 if ft >= th:
                     r["nk2"]["ha"] = [lv, nm, a, b, round(ft, 3)]
