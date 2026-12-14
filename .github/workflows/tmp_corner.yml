@@ -12,7 +12,13 @@ jobs:
       - run: |
           pip install -q -r requirements.txt 2>/dev/null || pip install -q pandas numpy requests beautifulsoup4 lxml
           cd pipeline && python - <<'PY'
-          from nar_backfill import fetch_race
+          import re
+          from nar_backfill import http_get, RESULT_URL
+          from race_page import parse_race_result, parse_corner_section
           for rid in ("202645121401","202645121406"):
-              rows,p=fetch_race(rid); print(rid,[(r["umaban"],r["finish"],r["c1"],r["c2"],r["c3"],r["c4"]) for r in rows[:5]])
+              h=http_get(RESULT_URL.format(rid=rid)); print(rid, RESULT_URL.format(rid=rid), len(h))
+              print('  通過' , h.count('通過'), 'Corner_Num', h.count('Corner_Num'), 'コーナー', h.count('コーナー'))
+              rows=parse_race_result(h,rid); print('  rows',len(rows), rows[:2])
+              print('  corner', list(parse_corner_section(h).items())[:3])
+              i=h.find('コーナー'); print(re.sub(r"\s+"," ",h[i-300:i+600]))
           PY
