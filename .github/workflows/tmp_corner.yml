@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - run: |
-          pip install -q -r requirements.txt 2>/dev/null || pip install -q pandas numpy requests beautifulsoup4 lxml
+          pip install -q pandas numpy requests beautifulsoup4 lxml html5lib
           cd pipeline && python - <<'PY'
           import re
           from nar_backfill import http_get, RESULT_URL
