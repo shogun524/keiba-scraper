@@ -388,26 +388,25 @@ function ksWeakOf(R){ if (!R.boats.some(function(x){ return x.qw != null; })) re
   var w = W(R, 'post'), s = 0; R.boats.forEach(function(x){ s += w[x.b] || 0; }); var p1 = (w[1] || 0) / (s || 1);
   var o1 = L.filter(function(o){ return o.x.b == 1; })[0], top = L.filter(function(o){ return o.rk == 1; })[0]; if (!o1 || !top) return null;
   return p1 < 0.4 && o1.rk >= 2 ? {p1:p1, rk:o1.rk, top:top.x} : null; }
-// 12/14: SG・G1に限って、2〜6号艇が頭に来そうなレース。展示後AIで 1号艇の1着率60%未満 かつ 2〜6号艇で一番の艇の1着率20%以上(25%以上は「強め」)。
-//   2026年のSG・G1級(学習に使っていないAI)で:
-//     20%以上: 328レース(開催日に1日1レースほど)、1号艇が負けた58%、その艇が1着 24%(1〜6月)／34%(7〜12月)、単勝の回収 86%／112%
-//     25%以上: 116レース、1号艇が負けた65%、その艇が1着 35%／44%、単勝の回収 108%／117%(レースが少なくぶれは大きい)
+// 12/14: SG・G1に限って、2〜6号艇が頭に来そうなレース。展示後AIで 1号艇の1着率55%未満 かつ 2〜6号艇で一番の艇の1着率25%以上。
+//   2026年の本物のSG・G1 43開催(2,794レース、学習に使っていないAI)で 89レース: 1号艇が負けた75%(ふつう35%)、その艇が1着 45%／45%(1〜6月／7〜12月)、
+//   その艇の単勝の回収 137%／113%、その艇から2連単5点 125%／118%、3連単20点 111%／109%。前の条件(60%未満・20%以上)は290レースで単勝94%だったのでやめた。
 function headOf(R){ if (!isSG(R) || !R.boats.some(function(x){ return x.qw != null; })) return null;
   var w = W(R, 'post'), s = 0; R.boats.forEach(function(x){ s += w[x.b] || 0; }); if (!s) return null;
   var p1 = (w[1] || 0) / s, o = R.boats.filter(function(x){ return x.b != 1; }).sort(function(a, b){ return (w[b.b] || 0) - (w[a.b] || 0); }), h = o[0], ph = (w[h.b] || 0) / s;
-  return p1 < 0.6 && ph >= 0.2 ? {p1:p1, h:h, ph:ph, strong:ph >= 0.25} : null; }
+  return p1 < 0.55 && ph >= 0.25 ? {p1:p1, h:h, ph:ph} : null; }
 function in1Page(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, I:in1Of(R)}; }).filter(function(z){ return z.I && (z.I.weak || z.I.favLose); });
   var KW = D.races.map(function(R){ var X = null; try { X = ksWeakOf(R); } catch (e) {} return {R:R, X:X}; }).filter(function(z){ return z.X; })
     .sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
   var HD = D.races.map(function(R){ var X = null; try { X = headOf(R); } catch (e) {} return {R:R, X:X}; }).filter(function(z){ return z.X; })
     .sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
-  var hdh = '<h2 class="sec">SG・G1: 2〜6号艇が頭に来そう(' + HD.length + 'レース)</h2><p class="note" style="padding-top:0">SG・G1に限って、展示後AIで1号艇の1着率が60%未満、かつ2〜6号艇で一番の艇の1着率が20%以上。締切10分前に通知します。'
-    + '2026年のSG・G1級(学習に使っていないAI)で: 開催日に1日1レースほど、1号艇が負けた <b>58%</b>、その艇が1着 <b>24%／34%</b>(1〜6月／7〜12月)。'
-    + '<b>強め</b>(その艇が25%以上)は 1号艇が負けた65%、その艇が1着 35%／44%(116レースと少なく、ぶれは大きい)。</p>';
+  var hdh = '<h2 class="sec">SG・G1: 2〜6号艇が頭に来そう(' + HD.length + 'レース)</h2><p class="note" style="padding-top:0">SG・G1に限って、展示後AIで1号艇の1着率が55%未満、かつ2〜6号艇で一番の艇の1着率が25%以上。締切10分前に通知します。'
+    + '2026年の本物のSG・G1(43開催・2,794レース、学習に使っていないAI)で 89レース(SG・G1開催日に2日で1レースほど): 1号艇が負けた <b>75%</b>(ふつうは35%)、その艇が1着 <b>45%／45%</b>(1〜6月／7〜12月)、'
+    + 'その艇の単勝の回収 137%／113%、その艇を頭に2連単5点 125%／118%、3連単20点 111%／109%。レースが少ないので、ぶれは大きいです。</p>';
   if (!HD.length) hdh += '<div class="empty">今のところありません(展示が終わると出ます)</div>';
   HD.forEach(function(z){ var R = z.R, X = z.X, past = (R.dl||'') < t;
     hdh += '<div class="box" style="margin:6px 0;' + (past ? 'opacity:.6' : '') + '"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl||'') + ' ' + R.v + ' ' + R.r + 'R</b></a>'
-      + (X.strong ? ' <span class="tag" style="background:#C9362F;color:#fff">強め</span>' : '') + ' 頭候補 ' + sq(X.h.b) + ' <b>' + X.h.nm + '</b> <b style="color:#C9362F">' + pct(X.ph, 0) + '</b> ・ 1号艇 ' + pct(X.p1, 0) + ' ・ 結果 ' + in1Res(R) + '</div>'; });
+      + ' 頭候補 ' + sq(X.h.b) + ' <b>' + X.h.nm + '</b> <b style="color:#C9362F">' + pct(X.ph, 0) + '</b> ・ 1号艇 ' + pct(X.p1, 0) + ' ・ 結果 ' + in1Res(R) + '</div>'; });
   var kwh = '<h2 class="sec">1号艇がAIでも新加速でも弱い(' + KW.length + 'レース)</h2><p class="note" style="padding-top:0">展示後AIの1号艇の1着率が40%未満で、新加速(エンジンパワー)でも1位でないレース。締切10分前に通知します。'
     + '2026年(1〜6月 5,364レース／7〜12月 4,799レース): 1号艇の1着 <b>27%／27%</b>(ふつう55%)、万舟 18%／18%(ふつう16%)、3連単の中央値 3,600円／3,490円(ふつう2,450円)。'
     + 'AIの1着率が40%未満なら、新加速が1位かどうかで1号艇の1着はほとんど変わらなかった(AIがもう展示を見ているため)。1日に30レースほど出ます。</p>';

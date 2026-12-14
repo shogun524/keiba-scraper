@@ -22,7 +22,7 @@ const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o));
     const L = [];
     if (I && I.weak) L.push(`⚠イン飛びそう: 1号艇 ${I.b.nm}(${I.b.cls}) 1号艇での1着率${pct(I.b.rbw, 0)} AI${pct(I.p, 0)}`);
     if (I && I.favLose) L.push(`⚠人気のA級が負けそう: ${I.fb.b}号艇 ${I.fb.nm}(${I.fb.cls}) 負ける見込み${pct(1 - I.fp, 0)}`);
-    if (HD) L.push(`🎯SG・G1 2〜6号艇が頭に来そう${HD.strong ? '(強め)' : ''}: ${HD.h.b}号艇 ${HD.h.nm} ${pct(HD.ph, 0)}(1号艇${pct(HD.p1, 0)})`);
+    if (HD) L.push(`🎯SG・G1 2〜6号艇が頭に来そう: ${HD.h.b}号艇 ${HD.h.nm} ${pct(HD.ph, 0)}(1号艇${pct(HD.p1, 0)})`);
     if (KW) L.push(`⚠1号艇がAIでも新加速でも弱い: AI${pct(KW.p1, 0)} 新加速${KW.rk}位(1位は${KW.top.b}号艇 ${KW.top.nm})`);
     if (A && !A.skip && A.L.length) L.push(`🎯穴党${A.kind}: ${A.cutB.b}号艇を切る 3連単${A.L.length}点${A.syn ? ' 合成' + A.syn.toFixed(1) + '倍' : ''}\n${A.L.join(' ')}`);
     if (!L.length) continue;
