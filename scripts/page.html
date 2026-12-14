@@ -435,7 +435,7 @@ function headOf(R){ if (!isSG(R) || !R.boats.some(function(x){ return x.qw != nu
   var p1 = (w[1] || 0) / s, o = R.boats.filter(function(x){ return x.b != 1; }).sort(function(a, b){ return (w[b.b] || 0) - (w[a.b] || 0); }), h = o[0], ph = (w[h.b] || 0) / s;
   return p1 < 0.55 && ph >= 0.25 ? {p1:p1, h:h, ph:ph} : null; }
 // 12/14: SG・G1で、1号艇の足・モーターが悪いレース。次の5つのうち3つ以上で1号艇が「悪い」(2026年1〜6月のSG・G1で下位2割の境目)。展示後に出ます。
-//   モーター素質(選手の力・相性を抜いたモーターの強さ)がレース平均より3.7ポイント以上低い / 展示タイムがレース平均より0.018秒以上遅い /
+//   モーター素質(選手の力・相性を抜いたモーターの強さ、直近重視)がレース平均より2.5ポイント以上低い / 展示タイムがレース平均より0.018秒以上遅い /
 //   まわり足がレース平均より0.05秒以上遅い / sumがレース平均より0.091以下しか良くない / 新加速が60.3以下
 //   境目は1〜6月で決め、7〜12月で確認: 160レース、1号艇が負けた53%(AIの予想44%)。1〜6月は210レースで50%(AIの予想42%)。
 //   一般戦ではAIの予想とずれがなかったのでSG・G1だけ。
@@ -444,7 +444,7 @@ function ashiOf(R){ if (!isSG(R) || !R.boats.some(function(x){ return x.tj != nu
   var avg = function(k){ var v = B.map(function(x){ return x[k]; }).filter(function(v){ return v != null; }); return v.length >= 3 ? v.reduce(function(a, c){ return a + c; }, 0) / v.length : null; };
   var F = [], n = 0;
   var mqs = B.map(function(x){ return x.mq == null ? 0 : x.mq; }), mqa = mqs.reduce(function(a, c){ return a + c; }, 0) / mqs.length;
-  if (B.some(function(x){ return x.mq != null; })) { n++; if ((b1.mq || 0) - mqa <= -0.0365) F.push('モーター素質'); }
+  if (B.some(function(x){ return x.mq != null; })) { n++; if ((b1.mq || 0) - mqa <= -0.0247) F.push('モーター素質'); }
   var a = avg('tj'); if (a != null) { n++; if (b1.tj - a >= 0.0183) F.push('展示タイム'); }
   a = avg('tn'); if (a != null && b1.tn != null) { n++; if (b1.tn - a >= 0.05) F.push('まわり足'); }
   if (b1.sv != null) { n++; if (b1.sv <= 0.0913) F.push('sum'); }

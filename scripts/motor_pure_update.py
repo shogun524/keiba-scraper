@@ -1,4 +1,4 @@
-"""モーターの素質指数を、サイトの日ごとのデータ(day_YYYY-MM-DD.json)から毎日足し込む(12/14夜)。
+"""モーターの素質指数(直近重視: 古い走りの重みを着15走・展示10走ごとに半分)を、サイトの日ごとのデータ(day_YYYY-MM-DD.json)から毎日足し込む(12/14夜)。
 常駐ループの起動時に呼ぶ。前日までの、まだ足していない日だけを足す(今日の分は足さない = 前日までのデータだけで作る)。
 係数(選手の力・場×コース・体重チルト)は snap/motor_pure_coef.json(motor_pure.py が作る)を固定で使う。
 新モーターに替わった場(その日の場のモーター2連率の平均が5未満)は、その場の合計を0から数え直す。
@@ -67,19 +67,25 @@ def main(folder):
             st = S["start"].get(j, "0")
             if mo and sum(mo) / len(mo) < 5 and (dt.datetime.strptime(d, "%Y%m%d") - dt.datetime.strptime(st, "%Y%m%d")).days > 60:
                 S["acc"][j] = {}; S["start"][j] = d   # 新モーター
-            A = S["acc"].setdefault(j, {})
+            A = S["acc"].setdefault(j, {}); day = {}
             for R in RR:
                 for mno, rt, r3 in race_rows(R, C):
-                    a = A.setdefault(mno, [0.0, 0, 0.0, 0])
-                    if rt is not None: a[0] += float(rt); a[1] += 1
-                    if r3 is not None: a[2] += float(r3); a[3] += 1
+                    z = day.setdefault(mno, [0.0, 0, 0.0, 0])
+                    if rt is not None: z[0] += float(rt); z[1] += 1
+                    if r3 is not None: z[2] += float(r3); z[3] += 1
+            htj, ht3 = S.get("h", [10.0, 15.0])
+            for mno, z in day.items():   # 直近重視: その日の走数ぶん古い合計の重みを減らしてから足す
+                a = A.setdefault(mno, [0.0, 0.0, 0.0, 0.0, 0])
+                if len(a) == 4: a.append(int(a[3]))
+                fj, f3 = 0.5 ** (z[1] / htj), 0.5 ** (z[3] / ht3)
+                a[0] = a[0] * fj + z[0]; a[1] = a[1] * fj + z[1]; a[2] = a[2] * f3 + z[2]; a[3] = a[3] * f3 + z[3]; a[4] += z[3]
         S["asof"] = d; done.append(d)
     if not done:
         print("motor_pure: 足す日なし", asof); return
     ktj, kt3 = S.get("k", [8.0, 30.0])
-    S["motor"] = {j: {m: [round(a[0] / (a[1] + ktj), 4), round(a[2] / (a[3] + kt3), 4), a[3]] for m, a in A.items()} for j, A in S["acc"].items()}
+    S["motor"] = {j: {m: [round(a[0] / (a[1] + ktj), 4), round(a[2] / (a[3] + kt3), 4), int(a[4] if len(a) > 4 else a[3])] for m, a in A.items()} for j, A in S["acc"].items()}
     for A in S["acc"].values():
-        for m in A: A[m] = [round(A[m][0], 5), A[m][1], round(A[m][2], 5), A[m][3]]
+        for m in A: A[m] = [round(A[m][0], 5), round(A[m][1], 4), round(A[m][2], 5), round(A[m][3], 4)] + A[m][4:5]
     json.dump(S, open(SNAP, "w"), separators=(",", ":"))
     print("motor_pure: 足した日", done)
 

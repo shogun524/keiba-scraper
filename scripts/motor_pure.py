@@ -21,6 +21,7 @@ from motor_index import motor_period
 
 KEY = ["date", "jcd", "rno"]
 K_TJ, K_T3 = 8.0, 30.0   # 0に寄せる強さ(走数)
+H_TJ, H_T3 = 10.0, 15.0  # 12/15: 直近重視。この走数ごとに古い走りの重みを半分にする(2026年で、期の全部を同じ重みより当たる: 着 0.097→0.11〜0.12、展示 0.30→0.38〜0.40)
 WIN = 12                 # 選手の力を見る月数
 
 def prep():
@@ -84,35 +85,41 @@ def run():
             res[tg][idx_te[okte]] = r
         print(ym, f"{time.time() - t0:.0f}s", flush=True)
     f["r_tj"] = res["tj"]; f["r_t3"] = res["t3"]
-    # モーター指数: 同じモーター・同じ期の、前日までの残りの平均(0に寄せる)
+    # モーター指数: 同じモーター・同じ期の、前日までの残りを直近ほど重く平均(0に寄せる)。古い走りは H 走ごとに重み半分
     out = f[KEY + ["boat", "motor", "mp", "mk", "r_tj", "r_t3"]].copy()
-    for tg, k in (("tj", K_TJ), ("t3", K_T3)):
+    for tg, k, hl in (("tj", K_TJ, H_TJ), ("t3", K_T3, H_T3)):
         d = f.dropna(subset=["r_" + tg]).groupby(["mk", "date"])["r_" + tg].agg(["sum", "count"]).reset_index().sort_values(["mk", "date"])
-        gg = d.groupby("mk"); d["s"] = gg["sum"].cumsum() - d["sum"]; d["n"] = gg["count"].cumsum() - d["count"]
+        ev, en = np.empty(len(d)), np.empty(len(d)); i = 0
+        for _, g in d.groupby("mk", sort=False):
+            S = N = 0.0
+            for sm, ct in zip(g["sum"].values, g["count"].values):
+                ev[i] = S; en[i] = N; i += 1
+                fac = 0.5 ** (ct / hl); S = S * fac + sm; N = N * fac + ct
+        d["s"], d["n"] = ev, en
         x = out[["mk", "date"]].merge(d[["mk", "date", "s", "n"]], on=["mk", "date"], how="left")
         out["mp_" + tg] = (x["s"] / (x["n"] + k)).values
-        out["mp_n"] = x["n"].values
-        # その日にまだ走っていないモーター(期の初日など)は、それまでの最終値
         out["mp_" + tg] = out.groupby("mk")["mp_" + tg].transform(lambda s: s.ffill()).fillna(0)
-    out["mp_n"] = out["mp_n"].fillna(0)
+    out["mp_n"] = out.groupby("mk").cumcount()
     out.to_parquet("data/motor_pure.parquet", index=False)
     # 予測用: 各場の最新の期の、全部の走りを使った値
     last = f[f.mp == f.groupby("jcd")["mp"].transform("max")]
-    M = {}
+    def dec(g, col, hl):
+        S = N = 0.0
+        for _, z in g.dropna(subset=[col]).groupby("date"):
+            fac = 0.5 ** (len(z) / hl); S = S * fac + float(z[col].sum()); N = N * fac + len(z)
+        return S, N
+    M, A = {}, {}
     for (j, mt), g in last.groupby(["jcd", "motor"]):
-        a, b = g.r_tj.dropna(), g.r_t3.dropna()
-        M.setdefault(str(j), {})[str(int(mt))] = [round(a.sum() / (len(a) + K_TJ), 4), round(b.sum() / (len(b) + K_T3), 4), int(len(b))]
-    # 毎日の足し込み用(motor_pure_update.py): 最後の月の「選手の力・場×コース・体重チルト」の係数と、今の期のモーターごとの合計・件数
+        sj, nj = dec(g, "r_tj", H_TJ); s3, n3 = dec(g, "r_t3", H_T3)
+        M.setdefault(str(j), {})[str(int(mt))] = [round(sj / (nj + K_TJ), 4), round(s3 / (n3 + K_T3), 4), int(g.r_t3.notna().sum())]
+        A.setdefault(str(j), {})[str(int(mt))] = [round(sj, 5), round(nj, 4), round(s3, 5), round(n3, 4), int(g.r_t3.notna().sum())]
+    # 毎日の足し込み用(motor_pure_update.py): 最後の月の「選手の力・場×コース・体重チルト」の係数と、今の期のモーターごとの(直近重視の)合計・重み
     tob = f.drop_duplicates("rk").set_index("rk")["toban"]
     C = {tg: dict(racer={str(int(tob[i])): round(float(b[i]), 5) for i in tob.index},
                   vc=[round(float(x), 5) for x in b[nR:nR + nV]], z=[float(x) for x in b[nR + nV + nM:]]) for tg, b in lastb.items()}
-    A = {}
-    for (j, mt), g in last.groupby(["jcd", "motor"]):
-        a, b = g.r_tj.dropna(), g.r_t3.dropna()
-        A.setdefault(str(j), {})[str(int(mt))] = [round(float(a.sum()), 5), int(len(a)), round(float(b.sum()), 5), int(len(b))]
     start = {str(j): str(int(g.date.min())) for j, g in last.groupby("jcd")}
     os.makedirs("snap", exist_ok=True)
-    json.dump(dict(asof=str(f.date.max()), motor=M, acc=A, start=start, k=[K_TJ, K_T3]), open("snap/motor_pure.json", "w"), separators=(",", ":"))
+    json.dump(dict(asof=str(f.date.max()), motor=M, acc=A, start=start, k=[K_TJ, K_T3], h=[H_TJ, H_T3]), open("snap/motor_pure.json", "w"), separators=(",", ":"))
     json.dump(C, open("snap/motor_pure_coef.json", "w"), separators=(",", ":"))
     print("done", f"{time.time() - t0:.0f}s")
 
