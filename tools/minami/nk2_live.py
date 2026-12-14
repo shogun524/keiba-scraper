@@ -75,8 +75,13 @@ def predict(df, day, results_csv, today_rows=None):
     meta, ms = _models()
     for y, (coef, b, m) in ms.items():
         f["p_" + y] = 1 / (1 + np.exp(-(X @ coef + b + m.predict(f[nk2.NEW], raw_score=True))))
+    # 12/14: 人気馬の信頼度・波乱度は、そろえる前の値(学習・確認と同じ形)と「オッズだけ」のロジスティックで比べる。
+    #   前はオッズからハーヴィル式で出した3着内率と比べていて、ハーヴィル式は1番人気の2・3着を高く見すぎるので、人気馬がほぼ全部「危険」寄りになっていた
+    f["raw_yt"] = f["p_yt"]
+    a, bb = meta["mk"]["yt"]["a"], meta["mk"]["yt"]["b"]
+    f["mk_yt"] = 1 / (1 + np.exp(-(a * nk2.lg(f["mk"]) + bb)))
     # レースの中で合計をそろえる(2着・3着は1頭ずつなので合計1、3着内は合計3)
     for y, tot in (("y2", 1), ("y3", 1), ("yt", 3)):
         f["p_" + y] = f["p_" + y] * tot / f.groupby("race_id")["p_" + y].transform("sum")
-    return f[["race_id", "umaban", "p_y2", "p_y3", "p_yt", "h_c1r", "h_c4r", "h_front", "n_front_r", "jk_change", "jk_up",
+    return f[["race_id", "umaban", "p_y2", "p_y3", "p_yt", "raw_yt", "mk_yt", "h_c1r", "h_c4r", "h_front", "n_front_r", "jk_change", "jk_up",
               "runs_since_lay", "days", "tennyu", "dist_chg", "wt_vs_good", "cum_b_front", "cum_b_inner", "n_prev", "first_seen"]]
