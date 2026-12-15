@@ -395,13 +395,13 @@ function anaPage(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, A
   var h = '<h2 class="sec">穴党の買い方: 人気なのに負けそうな艇を1着から外す(' + L.length + 'レース)</h2>'
     + '<p class="note" style="padding-top:0">人気は3連単のオッズ(その艇が1着の目に入っているお金の割合)。2026年の過去の3連単の最終オッズ(43日分・6144レース)で確かめました。<br>'
     + '<span class="tag" style="background:#C9362F;color:#fff">A 外の人気A級を1着から外す</span> 1着の人気が一番の艇が2〜6号艇のA級で、AIの1着率がその人気の0.75倍以下(オッズが出てから)。その艇を1着から外し(2・3着には残す)、3連単を「AIの確率×オッズ」の高い順に12点(合成オッズが3倍を切る目は飛ばす)。'
-    + '過去オッズ(114レースずつ)で 的中 <b>10%／17%</b>(1〜6月／7〜12月)、回収 49%／206%。こういう艇は実際に人気ほど1着に来ません(人気41%→実際35%)。レースが少ないので回収はぶれます。<br>'
-    + '<span class="tag" style="background:#888;color:#fff">B 1号艇を1着から外す</span> 1号艇がA級なのにAIの1着率50%未満。1号艇を1着から外して(2・3着には残す)AIの確率の高い順に12点。過去オッズで 的中 <b>20%／31%</b>(1〜6月／7〜12月)、回収 66%／112%。</p>';
+    + '過去オッズ(114レースずつ)で 的中 <b>10%／17%</b>(1〜6月／7〜12月)。こういう艇は実際に人気ほど1着に来ません(人気41%→実際35%)。レースが少ないので、ぶれは大きいです。<br>'
+    + '<span class="tag" style="background:#888;color:#fff">B 1号艇を1着から外す</span> 1号艇がA級なのにAIの1着率50%未満。1号艇を1着から外して(2・3着には残す)AIの確率の高い順に12点。過去オッズで 的中 <b>20%／31%</b>(1〜6月／7〜12月)。</p>';
   var HL = D.races.map(function(R){ return {R:R, X:himoOf(R)}; }).filter(function(z){ return z.X && z.X.go; })
     .sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
   h += '<h2 class="sec">頭は固いのにヒモが荒れそう(' + HL.length + 'レース)</h2><p class="note" style="padding-top:0">AIの1着率1位が50%以上で、残り5艇のAIの3着内率がそろっている(ばらつきが小さい上位2割)レース。'
     + '2026年(1〜6月 3,420レース／7〜12月 2,888レース)で: 頭が1着のときの3連単の中央値 <b>1,690円／1,710円</b>(ふつうは1,250円)、頭1着で3,000円以上 14%／15%(ふつう12%)、'
-    + '<b>頭→全→全(20点)の回収 80%／80%</b>(ふつう72%)。頭は固定して、2・3着は広く。100%は超えていないので、点数の目安として。</p>';
+    + '頭は固定して、2・3着は広く。</p>';
   if (!HL.length) h += '<div class="empty">今のところありません(展示が終わると増えます)</div>';
   HL.forEach(function(z){ var R = z.R, X = z.X, past = (R.dl||'') < t;
     h += '<div class="box" style="margin:8px 0;' + (past ? 'opacity:.6' : '') + '"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl || '') + ' ' + R.v + ' ' + R.r + 'R</b></a> ' + (X.post ? '' : '<small>(展示前)</small>')
@@ -482,7 +482,7 @@ function in1Page(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, I
       + ' 1号艇 ' + (R.boats.filter(function(x){ return x.b == 1; })[0] || {}).nm + ' ・ 悪い: <b style="color:#C9362F">' + X.F.join('・') + '</b>(' + X.F.length + '/' + X.n + ') ・ AI ' + (X.p1 == null ? '-' : pct(X.p1, 0)) + ' ・ 結果 ' + in1Res(R) + '</div>'; });
   var hdh = '<h2 class="sec">SG・G1: 2〜6号艇が頭に来そう(' + HD.length + 'レース)</h2><p class="note" style="padding-top:0">SG・G1に限って、展示後AIで1号艇の1着率が55%未満、かつ2〜6号艇で一番の艇の1着率が25%以上。締切10分前に通知します。'
     + '2026年の本物のSG・G1(43開催・2,794レース、学習に使っていないAI)で 89レース(SG・G1開催日に2日で1レースほど): 1号艇が負けた <b>75%</b>(ふつうは35%)、その艇が1着 <b>45%／45%</b>(1〜6月／7〜12月)、'
-    + 'その艇の単勝の回収 137%／113%、その艇を頭に2連単5点 125%／118%、3連単20点 111%／109%。レースが少ないので、ぶれは大きいです。</p>';
+    + 'レースが少ないので、ぶれは大きいです。</p>';
   if (!HD.length) hdh += '<div class="empty">今のところありません(展示が終わると出ます)</div>';
   HD.forEach(function(z){ var R = z.R, X = z.X, past = (R.dl||'') < t;
     hdh += '<div class="box" style="margin:6px 0;' + (past ? 'opacity:.6' : '') + '"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl||'') + ' ' + R.v + ' ' + R.r + 'R</b></a>'
@@ -774,14 +774,14 @@ function ksBox(R){ var L = ksOf(R); if (!L) return '';
   var sec = function(o){ var n = 0; for (var i = 0; i < 4; i++) { var zs = L.map(function(q){ return q['z' + i]; }).filter(function(z){ return z != null; }).sort(function(a, b){ return b - a; }); if (o['z' + i] != null && zs.length && o['z' + i] >= zs[Math.min(1, zs.length - 1)]) n++; } return n; };
   var rest = od.slice(2).sort(function(a, b){ return sec(b) - sec(a) || a.rk - b.rk; }), X = rest[0].x.b;
   var j = function(a){ return a.join(''); };
-  var lines = [['本線', P[0] + '-' + j(P.slice(1, 4)) + '-全', '12点', '的中16〜17% ・ 回収66〜70%'],
-               ['狙い目', j(P.slice(1, 3)) + '-' + j(P.slice(0, 3)) + '-全', '16点', '的中18〜19% ・ 回収64%']];
-  if (P[0] != 1) { var s2 = P.slice(1, 3).filter(function(b){ return b != 1; }); lines.push(['押さえ', '1-' + P[0] + '=' + j(s2), (s2.length * 2) + '点', '的中12〜13% ・ 回収75〜78%']); }
-  lines.push(['BOX', j(P.slice(0, 3)) + 'BOX', '6点', '的中10% ・ 回収71〜74%']);
-  if (P.slice(0, 3).indexOf(X) < 0) lines.push(['BOX', j([P[0], P[1], X]) + 'BOX', '6点', '的中9〜10% ・ 回収70〜75%(3艇目は区間で上位の多い艇)']);
+  var lines = [['本線', P[0] + '-' + j(P.slice(1, 4)) + '-全', '12点', '的中16〜17%'],
+               ['狙い目', j(P.slice(1, 3)) + '-' + j(P.slice(0, 3)) + '-全', '16点', '的中18〜19%']];
+  if (P[0] != 1) { var s2 = P.slice(1, 3).filter(function(b){ return b != 1; }); lines.push(['押さえ', '1-' + P[0] + '=' + j(s2), (s2.length * 2) + '点', '的中12〜13%']); }
+  lines.push(['BOX', j(P.slice(0, 3)) + 'BOX', '6点', '的中10%']);
+  if (P.slice(0, 3).indexOf(X) < 0) lines.push(['BOX', j([P[0], P[1], X]) + 'BOX', '6点', '的中9〜10%(3艇目は区間で上位の多い艇)']);
   h += '</tbody></table><div class="box" style="margin-top:8px"><b>新加速タイム風の買い方</b><table class="t" style="margin:6px 0 0"><tbody>'
     + lines.map(function(l){ return '<tr><td style="text-align:left;width:56px"><b>' + l[0] + '</b></td><td style="text-align:left;font-size:1.05rem"><b>' + l[1] + '</b> <small>' + l[2] + '</small></td><td style="text-align:left"><small>' + l[3] + '</small></td></tr>'; }).join('')
-    + '</tbody></table><p class="note" style="padding:4px 0 0">3連単。数字はエンジンパワーの順位(1位=' + P[0] + '号艇)。「全」は残り全部、「=」は2着と3着の入れ替え。成績は2026年(学習に使っていない約5万レース)。どれも回収100%は超えません。</p></div>';
+    + '</tbody></table><p class="note" style="padding:4px 0 0">3連単。数字はエンジンパワーの順位(1位=' + P[0] + '号艇)。「全」は残り全部、「=」は2着と3着の入れ替え。成績は2026年(学習に使っていない約5万レース)。</p></div>';
   return h + '<p class="note">数字は「6艇の中でどれだけ速いか」(＋が速い。赤ほど良い)。1号艇は周回展示で引き波がないので、一周・まわり足は1号艇の有利ぶんを引いてあります。エンジンパワーは平均70。'
     + '元の「新加速タイム」(三吉功明さん考案)の計算式は公開されていないので、考え方だけをまねて、重みはこのサイトの過去データ(2025年)で決めました。2026年(学習に使っていない)で確かめると、エンジンパワー1位の艇は同じコースの平均より1着が多い(1コース: 1位68%・6位42%、3コース: 1位21%・6位7%)。ただしAI予想にはこれらのタイムがもう入っているので、AIの1着率と別に足すものではありません。</p>'; }
 function pTen(R){
