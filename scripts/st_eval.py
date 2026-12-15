@@ -121,7 +121,7 @@ def main():
             p = pd.Series(p, index=te.index); p = p / p.groupby([te[k] for k in KEY]).transform("sum") * KK[tg]
             y = te[tg].values; pc = np.clip(p.values, 1e-6, 1 - 1e-6)
             out[tg] = -np.log(pc[y == 1]).mean() if tg == "win" else -(y * np.log(pc) + (1 - y) * np.log(1 - pc)).mean()
-            if tg == "win": te["p_" + name] = p.values
+            te["p_" + name + ("" if tg == "win" else "_" + tg)] = p.values
         res[name] = out; print(name, {k: round(v, 4) for k, v in out.items()}, flush=True)
     te.to_parquet("data/st_eval.parquet")
     if "--save" in sys.argv:   # 本番用: 全期間で作り直して保存
