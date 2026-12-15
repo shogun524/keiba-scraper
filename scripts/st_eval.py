@@ -105,6 +105,12 @@ def main():
         tr, va, te = _m(tr), _m(va), _m(te); f = _m(f)
         base = [c for c in json.load(open("models/post2_feats.json")) if c not in NEW_M]
         VARS = (("今のAI", base), ("+新モーター指数", base + NEW_M))
+    if "--sum2" in sys.argv:   # 12/15: 新しいsum(展示を重く見る重み)。--kim --mpure と一緒に使う(今のAIの特徴量をそろえるため)
+        from features import add_sum2
+        tr, va, te = add_sum2(tr), add_sum2(va), add_sum2(te); f = add_sum2(f)
+        NEW_S2 = ["sum2_dev", "sum2_rk"]
+        base = [c for c in json.load(open("models/post2_feats.json")) if c not in NEW_S2]
+        VARS = (("今のAI", base), ("+新sum", base + NEW_S2))
     for name, feats in VARS:
         out = {}; IT[name] = {}
         for tg in TG:

@@ -88,6 +88,20 @@ def sum_theory(df, pick=None):
     df["sum_raw"] = (df["tenji"] + lap + third).where(df["tenji"].notna() & lap.notna() & third.notna())
     df["sum_dev"] = df["sum_raw"] - df.groupby(KEY)["sum_raw"].transform("mean")
     df["sum_rk"] = df.groupby(KEY)["sum_raw"].rank(method="min")
+    return add_sum2(df)
+
+def add_sum2(df):
+    lap = df["ori_lap"].fillna(df["ori_half"] * 2)
+    # 12/15: 新しいsum(sum2)。展示・一周・まわり足・直線を、2023〜2025年で1着に効いた重みで足す(秒あたり 展示1 : 一周0.10 : まわり足0.16 : 直線0.22)。
+    #   今のsum(3つを同じ重み)は一周の差でほぼ決まってしまうが、実際は展示が一番効く。場ごとの重みにしても全場共通より良くならなかったので全場共通。
+    #   欠けているタイムはレース平均と同じ(差0)とみなす。展示が無ければ出さない。
+    W2 = {"tenji": 1.0, "lap": 0.103, "ori_turn": 0.155, "ori_str": 0.224}
+    s2 = 0
+    for c, w in W2.items():
+        v = lap if c == "lap" else df[c]
+        s2 = s2 + (v - v.groupby([df[k] for k in KEY]).transform("mean")).fillna(0) * w
+    df["sum2_dev"] = s2.where(df["tenji"].notna())
+    df["sum2_rk"] = df.groupby(KEY)["sum2_dev"].rank(method="min")
     return df
 
 def post_features(df, w=None):
