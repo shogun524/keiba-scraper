@@ -8,7 +8,7 @@ const src = fs.readFileSync(html, 'utf8').split('<script>').slice(1).map(s => s.
 global.D = JSON.parse(fs.readFileSync(dataf, 'utf8'));
 var JC = {}, S = {}, ENT = {}, CACHE = {};
 const fn = n => { const i = src.indexOf('function ' + n + '('); if (i < 0) return ''; let d = 0, j = src.indexOf('{', i); for (;; j++) { if (src[j] == '{') d++; if (src[j] == '}') { d--; if (!d) break; } } return src.slice(i, j + 1); };
-eval(['W', 'joint', 'probs', 'oddsOf', 'mktOf', 'anaPick', 'anaOf', 'in1Of', 'pct', 'ksOf', 'ksWeakOf', 'isSG', 'headOf', 'ashiOf'].map(fn).join('\n'));
+eval(['W', 'joint', 'probs', 'oddsOf', 'mktOf', 'anaPick', 'anaOf', 'in1Of', 'pct', 'ksOf', 'ksWeakOf', 'isSG', 'headOf', 'ashiOf', 'himoOf'].map(fn).join('\n'));
 let sent = {}; try { sent = JSON.parse(fs.readFileSync(statef, 'utf8')); } catch (e) {}
 const now = new Date(Date.now() + 9 * 3600e3), nm = now.getUTCHours() * 60 + now.getUTCMinutes();
 const URL = 'https://shogun524.github.io/keiba-scraper/boat/';
@@ -18,7 +18,7 @@ const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o));
     if (!R.dl) continue; const [h, m] = R.dl.split(':').map(Number), left = h * 60 + m - nm;
     if (left <= 0 || left > 10) continue;
     const key = R.j + '_' + R.r; if (sent[key]) continue;
-    let I = null, A = null, KW = null; try { I = in1Of(R); } catch (e) {} try { A = anaOf(R); } catch (e) {} try { KW = ksWeakOf(R); } catch (e) {} let HD = null; try { HD = headOf(R); } catch (e) {} let AS = null; try { AS = ashiOf(R); } catch (e) {}
+    let I = null, A = null, KW = null; try { I = in1Of(R); } catch (e) {} try { A = anaOf(R); } catch (e) {} try { KW = ksWeakOf(R); } catch (e) {} let HD = null; try { HD = headOf(R); } catch (e) {} let AS = null; try { AS = ashiOf(R); } catch (e) {} let HM = null; try { HM = himoOf(R); } catch (e) {}
     const L = [];
     if (I && I.weak) L.push(`⚠イン飛びそう: 1号艇 ${I.b.nm}(${I.b.cls}) 1号艇での1着率${pct(I.b.rbw, 0)} AI${pct(I.p, 0)}`);
     if (I && I.favLose) L.push(`⚠人気のA級が負けそう: ${I.fb.b}号艇 ${I.fb.nm}(${I.fb.cls}) 負ける見込み${pct(1 - I.fp, 0)}`);
@@ -26,6 +26,8 @@ const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o));
     if (HD) L.push(`🎯SG・G1 2〜6号艇が頭に来そう: ${HD.h.b}号艇 ${HD.h.nm} ${pct(HD.ph, 0)}(1号艇${pct(HD.p1, 0)})`);
     if (KW) L.push(`⚠1号艇(${KW.why})がAIでも新加速でも弱い: AI${pct(KW.p1, 0)} 新加速${KW.rk}位(1位は${KW.top.b}号艇 ${KW.top.nm})`);
     if (A && !A.skip && A.L.length) L.push(`🎯穴党${A.kind}: ${A.cutB.b}号艇を1着から外す 3連単${A.L.length}点${A.syn ? ' 合成' + A.syn.toFixed(1) + '倍' : ''}\n${A.L.join(' ')}`);
+    // 12/16: 頭は固いのにヒモが荒れそう(展示後AIで頭の艇の1着率50%以上、残り5艇の3着内率がそろっている)。2・3着は広く
+    if (HM && HM.go && HM.post) L.push(`🔀頭は固いがヒモ荒れ: 頭${HM.h.b}号艇 ${HM.h.nm || ''} ${pct(HM.ph, 0)} → 2・3着は広く`);
     if (!L.length) continue;
     sent[key] = 1; fs.writeFileSync(statef, JSON.stringify(sent));
     await post({ topic, title: `${R.v} ${R.r}R 締切${R.dl}(あと${left}分)`, message: L.join('\n'), click: `${URL}#j=${R.j}&r=${R.r}&t=ai`, tags: ['boat'] });
