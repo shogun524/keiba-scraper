@@ -350,7 +350,9 @@ function topPage(){
 // 12/12: 危ない1号艇。(1) A級なのに1号艇での1着率(2022年からのその選手の1号艇の成績・10走以上)が50%未満
 //   2026年(学習に使っていない): A級の1号艇は全体で1着68%なのに、これに当たる1号艇は1〜6月51.3%・7〜12月52.4%しか1着にならない(A級1号艇の8.5%・1日7〜8レース)
 function in1Of(R){ var b = R.boats.filter(function(x){ return x.b == 1; })[0]; if (!b) return null; var w = W(R), p = w[1];
-  var weak = /^A/.test(b.cls || '') && b.rbw != null && (b.rbn || 0) >= 10 && b.rbw < 0.5;
+  // 12/17: AIの1号艇1着率が50%未満のときだけ。AIが選手の1号艇での1着率より高いときは、ふつうに逃げていた
+  //   (2026年、この条件の中で AI60〜70% → 実際 65.5%／66.4%。AI40%以下 → 34.1%／32.4%、AI40〜50% → 42.2%／49.9%。1〜6月／7〜12月)
+  var weak = /^A/.test(b.cls || '') && b.rbw != null && (b.rbn || 0) >= 10 && b.rbw < 0.5 && p != null && p < 0.5;
   var o = R.od && R.od.tan, q = null, o1 = null, fav1 = false;
   if (o && o['1']) { var inv = 0; Object.keys(o).forEach(function(k){ if (o[k] > 0) inv += 1 / o[k]; }); o1 = o['1']; q = (1 / o1) / inv; fav1 = Object.keys(o).every(function(k){ return !(o[k] > 0) || o[k] >= o1; }); }
   var over = q != null && q - p >= 0.10;
@@ -511,7 +513,7 @@ function in1Page(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, I
       + ' 1号艇 AI <b style="color:#C9362F">' + pct(X.p1, 0) + '</b> ・ 新加速 <b>' + X.rk + '位</b>(1位は ' + sq(X.top.b) + ' ' + X.top.nm + ') ・ 結果 ' + in1Res(R) + '</div>'; });
   L.sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : a.R.dl > b.R.dl ? 1 : a.R.j - b.R.j; });
   var h = '<h2 class="sec">危ない1号艇・負けそうな人気のA級(' + L.length + 'レース)</h2>';
-  h += '<p class="note" style="padding-top:0"><span class="tag" style="background:#7A3FB0;color:#fff">人気のA級が負けそう</span> 3連単のオッズで1着の人気が一番の艇(オッズが出る前は1号艇)がA級なのに、AIの1着率が45%未満(負ける見込み55%以上)。2026年(学習に使っていない期間)、A級でAIの1着率45%未満の艇は、実際もAIどおりしか1着にならない(AI 34%→実際36%、AI 43%→43%)。ただし、その艇が新加速1位のときは出しません(人気どおりくらい来ていたため: 実際の1着 37%／42%、人気 40%／41%)。<br><span class="tag" style="background:#C9362F;color:#fff">A級なのにイン弱い</span> A級なのに、その選手が1号艇で1着になった率(2022年から・10走以上)が50%未満。2026年(学習に使っていない期間)、A級の1号艇は全体で68%が1着なのに、これに当たる1号艇は<b>52%</b>(1〜6月51%・7〜12月52%)しか1着にならない。<br>'
+  h += '<p class="note" style="padding-top:0"><span class="tag" style="background:#7A3FB0;color:#fff">人気のA級が負けそう</span> 3連単のオッズで1着の人気が一番の艇(オッズが出る前は1号艇)がA級なのに、AIの1着率が45%未満(負ける見込み55%以上)。2026年(学習に使っていない期間)、A級でAIの1着率45%未満の艇は、実際もAIどおりしか1着にならない(AI 34%→実際36%、AI 43%→43%)。ただし、その艇が新加速1位のときは出しません(人気どおりくらい来ていたため: 実際の1着 37%／42%、人気 40%／41%)。<br><span class="tag" style="background:#C9362F;color:#fff">A級なのにイン弱い</span> A級なのに、その選手が1号艇で1着になった率(2022年から・10走以上)が50%未満で、AIの1号艇の1着率も50%未満。2026年(学習に使っていない期間)、この1号艇の1着は 39%／43%(1〜6月／7〜12月。A級の1号艇は全体で68%)。AIが50%以上あるときは、ふつうに逃げていたので出しません(AI60〜70%なら実際66%)。<br>'
     + '</p>';
   h = ash + hdh + kwh + h;
   if (!L.length) h += '<div class="empty">今日は当たるレースがありません</div>';
