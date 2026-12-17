@@ -316,14 +316,24 @@ function manOf(R){ var o = R.od && R.od['3t']; if (!o || Object.keys(o).length <
   Object.keys(o).forEach(function(k){ var p = J[k] || 0; tot += p; if (o[k] >= 100) m += p; L.push([o[k]*100, p]); });
   L.sort(function(a,b){ return a[0]-b[0]; }); var c = 0, q = null; for (var i = 0; i < L.length; i++) { c += L[i][1] / (tot || 1); if (c >= 0.5) { q = L[i][0]; break; } }
   return {man:m / (tot || 1), q50:q ? Math.round(q/10)*10 : R.q50, src:'オッズ込み'}; }
+// 12/17: 通知を送ったレースのラベル。notified_<日付>.json(ライブの通知の記録)を読む。届いた通知と同じ中身を出す
+var NOTI = {};
+function loadNoti(){ fetch('notified_' + D.date + '.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : {}; }).then(function(o){
+    var ch = JSON.stringify(o || {}) != JSON.stringify(NOTI); NOTI = o || {}; if (ch && !document.getElementById('sheet').innerHTML) { var y = window.scrollY; route(); window.scrollTo(0, y); } }).catch(function(){}); }
+function notiOf(R){ var v = NOTI[R.j + '_' + R.r]; if (!v) return null; return v === 1 ? {t:'', L:[]} : v; }
+var NOTI_LB = [[/イン飛び/, 'イン飛び'], [/人気のA級/, 'A級が危ない'], [/穴党A/, '穴党A'], [/穴党B/, '穴党B'], [/AIでも新加速でも弱い/, '1号艇が弱い'], [/足・モーター/, 'SG足・モーター'], [/頭に来そう/, 'SG頭候補'], [/ヒモ荒れ/, 'ヒモ荒れ'], [/新加速/, '新加速']];
+function notiLabels(N){ var out = []; (N.L || []).forEach(function(l){ for (var i = 0; i < NOTI_LB.length; i++) if (NOTI_LB[i][0].test(l)) { if (out.indexOf(NOTI_LB[i][1]) < 0) out.push(NOTI_LB[i][1]); return; } }); return out; }
+function notiTag(R){ var N = notiOf(R); if (!N) return ''; return '<span class="tag" style="background:#111;color:#fff">🔔通知' + (N.t ? ' ' + N.t : '') + '</span>' + notiLabels(N).map(function(x){ return ' <span class="tag" style="background:#FFE7A3;color:#7A4B00">' + x + '</span>'; }).join(''); }
+function notiBox(R){ var N = notiOf(R); if (!N) return ''; return '<div style="margin:8px 16px 0;padding:10px 12px;border-radius:8px;background:#111;color:#fff"><b>🔔 ' + (N.t ? N.t + ' に' : '') + '通知を送ったレース</b>'
+    + (N.L && N.L.length ? '<div style="margin-top:6px;font-size:.9rem;line-height:1.5;white-space:pre-wrap">' + N.L.map(function(l){ return l.replace(/</g, '&lt;'); }).join('\n') + '</div>' : '') + '</div>'; }
 function fav(R){ var w = W(R); return R.boats.slice().sort(function(a,b){ return w[b.b]-w[a.b]; })[0]; }
 function card(R){ var g = grade(R), f = fav(R);
   return '<a class="sc" href="#j=' + R.j + '&r=' + R.r + '"><div class="h"><span class="gb ' + g[1] + '">' + g[0] + '</span><span class="v">' + R.v + '</span></div>'
-    + '<div class="b"><b>' + R.r + 'R ' + (R.dl||'') + '</b>' + (R.tri_post.length ? ' <span class="chip" style="padding:2px 5px;font-size:.66rem">展示後</span>' : '') + (inFly(R) ? '<div style="margin-top:4px">' + flyTag(R) + '</div>' : '')
+    + '<div class="b"><b>' + R.r + 'R ' + (R.dl||'') + '</b>' + (R.tri_post.length ? ' <span class="chip" style="padding:2px 5px;font-size:.66rem">展示後</span>' : '') + (inFly(R) ? '<div style="margin-top:4px">' + flyTag(R) + '</div>' : '') + (notiOf(R) ? '<div style="margin-top:4px">' + notiTag(R) + '</div>' : '')
     + (function(){ var M = manOf(R); return '<div class="m"><span>万舟率 <b class="man' + (M.man >= 0.25 ? ' hot' : '') + '">' + pct(M.man, 0) + '</b></span><span>中央値 <b>' + yen(M.q50) + '</b></span></div>'; })()
     + '<div class="m"><span>AI本命 ' + sq(f.b) + '</span><b>' + pct(W(R)[f.b], 0) + '</b></div></div></a>'; }
 function row(R){ var f = fav(R);
-  return '<a class="li" href="#j=' + R.j + '&r=' + R.r + '"><span class="t">' + (R.dl||'') + '</span><span class="n"><b>' + R.v + ' ' + R.r + 'R</b><small>' + (R.cl||'') + ' ・ 本命' + f.b + '号艇 ' + pct(W(R)[f.b], 0) + (R.tri_post.length ? ' ・ 展示後' : '') + '</small></span>'
+  return '<a class="li" href="#j=' + R.j + '&r=' + R.r + '"><span class="t">' + (R.dl||'') + '</span><span class="n"><b>' + R.v + ' ' + R.r + 'R</b><small>' + (R.cl||'') + ' ・ 本命' + f.b + '号艇 ' + pct(W(R)[f.b], 0) + (R.tri_post.length ? ' ・ 展示後' : '') + '</small>' + (notiOf(R) ? '<small style="display:block;margin-top:2px">' + notiTag(R) + '</small>' : '') + '</span>'
     + '<span class="k"><span class="man' + (R.man >= 0.2 ? ' hot' : '') + '">' + pct(R.man, 0) + '</span><small>万舟率</small></span><span class="k"><b>' + yen(R.q50) + '</b><small>中央値</small></span><span class="ar">›</span></a>'; }
 function topPage(){
   var U = upcoming(), h = '<h2 class="sec">発走直前のレース</h2>';
@@ -519,9 +529,10 @@ function venue(j, r){
   var VS = []; D.races.forEach(function(x){ if (!VS.some(function(v){ return v.j == x.j; })) VS.push({j:x.j, v:x.v}); });
   var h = '<div class="vh"><select id="vsel" class="vsel">' + VS.map(function(v){ return '<option value="' + v.j + '"' + (v.j == R.j ? ' selected' : '') + '>' + v.v + '</option>'; }).join('') + '</select><span>' + md(D.date) + ' ' + dayName(R) + '</span></div>';
   h += '<div class="cup"><span class="gb ' + g[1] + '">' + g[0] + '</span>' + cupName(R) + '</div>';
-  h += '<div class="rtabs">' + rs.map(function(x){ var f = inFly(x); return '<a href="#j=' + j + '&r=' + x.r + '" class="' + (x.r == R.r ? 'on' : (x.dl||'') < t ? 'past' : '') + '" style="position:relative">' + x.r + 'R' + (f ? '<span style="position:absolute;top:-6px;right:-4px;font-size:.58rem;padding:1px 3px;border-radius:3px;background:' + (f == 2 ? '#C9362F' : '#F59E0B') + ';color:#fff">飛</span>' : '') + '</a>'; }).join('') + '</div>';
+  h += '<div class="rtabs">' + rs.map(function(x){ var f = inFly(x); return '<a href="#j=' + j + '&r=' + x.r + '" class="' + (x.r == R.r ? 'on' : (x.dl||'') < t ? 'past' : '') + '" style="position:relative">' + x.r + 'R' + (notiOf(x) ? '🔔' : '') + (f ? '<span style="position:absolute;top:-6px;right:-4px;font-size:.58rem;padding:1px 3px;border-radius:3px;background:' + (f == 2 ? '#C9362F' : '#F59E0B') + ';color:#fff">飛</span>' : '') + '</a>'; }).join('') + '</div>';
   h += '<div class="rmeta"><span class="dl"><small>締切 </small>' + (R.dl||'-') + '</span><span class="chip">' + (R.cl||'') + '</span>' + (function(){ var M = manOf(R); return '<span class="chip m">万舟率 ' + pct(M.man, 0) + '</span><span class="chip">中央値 ' + yen(M.q50) + '</span><span style="font-size:.66rem;color:#888">' + M.src + '</span>'; })() + kimChip(R) + '</div>';
   h += entBar(R);
+  h += notiBox(R);
   var FL = inFly(R);
   if (FL) h += '<div style="margin:8px 16px 0;padding:10px 12px;border-radius:8px;font-weight:800;font-size:.95rem;' + (FL == 2 ? 'background:#C9362F;color:#fff' : 'background:#FFE7D3;color:#9A3412;border:1px solid #F0B48F') + '">' + (FL == 2 ? '⚠ 1号艇が飛びやすいレース' : '△ 1号艇 飛び注意') + '<small style="display:block;font-weight:500;font-size:.75rem;margin-top:2px">' + (FL == 2 ? '過去の同じ条件で1号艇の1着は約25%(普段は55%)' : '過去の同じ条件で1号艇の1着は約40%(普段は55%)') + '</small></div>';
   var T = [['card','出走表'],['stk','ST・決まり手'],['ai','AI予想'],['ten','展開'],['ex','直前情報'],['odds','オッズ'],['tool','計算・おすすめ'],['res','結果']];
@@ -1175,7 +1186,7 @@ function reload(manual){ var b = document.getElementById('nUpd'); if (manual && 
     if ((ch || manual) && !document.getElementById('sheet').innerHTML) { var y = window.scrollY; route(); window.scrollTo(0, y); } }).catch(function(){ if (b) b.style.opacity = 1; }); }
 function showUpd(){ var e = document.getElementById('updAt'); if (e) e.textContent = (D.updated || '').split(' ').pop() + '時点'; }
 document.getElementById('nUpd').onclick = function(){ reload(true); };
-showUpd(); setInterval(function(){ reload(false); }, 60000);
+showUpd(); loadNoti(); setInterval(function(){ reload(false); loadNoti(); }, 60000);
 </script>
 </body>
 </html>

@@ -28,6 +28,8 @@ while [ $(( $(date +%s) - START )) -lt 20400 ]; do
     # 12/13: 締切10分前の通知(ntfy のトピック boatai-a81cd01be9)。イン飛びそう・人気のA級が負けそう・穴党A/Bのレースを全部送る。
     #        通知が詰まっても予測を止めないよう、20秒で打ち切る
     timeout 20 node scripts/notify.js out_site/index.html out_site/data.json "notified_$D.json" boatai-a81cd01be9 > notify.log 2>&1 || echo "通知が時間切れ"; tail -3 notify.log
+    # 12/17: 送った通知の記録もサイトに置く(レースに「通知」のラベルを出す)
+    mkdir -p site_repo/docs/boat && { [ -f "notified_$D.json" ] && cp "notified_$D.json" site_repo/docs/boat/ || true; }
     mkdir -p site_repo/docs/boat && cp out_site/index.html out_site/data.json out_site/racers.json site_repo/docs/boat/ && { [ -f out_site/lead_racer.json ] && cp out_site/lead_racer.json site_repo/docs/boat/ || true; } && cp out_site/data.json "site_repo/docs/boat/day_$D.json"
     ( cd site_repo && git add docs/boat && { git diff --cached --quiet || git commit -qm "ボート予測 $(TZ=Asia/Tokyo date '+%m-%d %H:%M')"; } )
     # 12/8: サイト(GitHub Pages)の反映には1分ほどかかり、その間に次を送ると反映が取り消される(20秒おきに送っていたら10分に1回しか反映されなかった)。

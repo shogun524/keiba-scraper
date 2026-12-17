@@ -29,9 +29,10 @@ const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o));
     // 12/16: 頭は固いのにヒモが荒れそう(展示後AIで頭の艇の1着率50%以上、残り5艇の3着内率がそろっている)。2・3着は広く
     if (HM && HM.go && HM.post) L.push(`🔀頭は固いがヒモ荒れ: 頭${HM.h.b}号艇 ${HM.h.nm || ''} ${pct(HM.ph, 0)} → 2・3着は広く`);
     if (!L.length) continue;
-    sent[key] = 1; fs.writeFileSync(statef, JSON.stringify(sent));
+    // 12/17: 送った時刻と中身も残す(サイトのレースに「通知」のラベルを出すため。notified_<日付>.json をサイトにも置く)
+    sent[key] = {t: String(now.getUTCHours()).padStart(2, '0') + ':' + String(now.getUTCMinutes()).padStart(2, '0'), L: L}; fs.writeFileSync(statef, JSON.stringify(sent));
     await post({ topic, title: `${R.v} ${R.r}R 締切${R.dl}(あと${left}分)`, message: L.join('\n'), click: `${URL}#j=${R.j}&r=${R.r}&t=ai`, tags: ['boat'] });
-    sent[key] = 1; console.log('通知', R.v, R.r, L.length);
+    console.log('通知', R.v, R.r, L.length);
   }
   fs.writeFileSync(statef, JSON.stringify(sent));
 })();
