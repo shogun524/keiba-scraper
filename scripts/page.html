@@ -398,8 +398,12 @@ function himoOf(R){ var post = R.boats.some(function(x){ return x.qw != null; })
   var o = B.slice().sort(function(a, b){ return b[kw] - a[kw]; }), h = o[0], ph = h[kw] / sw; if (ph < 0.5) return null;
   var r = o.slice(1).map(function(x){ return x[k3] / s3 * 3; }), m = r.reduce(function(a, v){ return a + v; }, 0) / 5;
   var sd = Math.sqrt(r.reduce(function(a, v){ return a + (v - m) * (v - m); }, 0) / 4);
-  return {h:h, ph:ph, sd:sd, go:sd <= 0.158, post:post}; }
-function himoTag(R){ var X = himoOf(R); return X && X.go ? '<span class="tag" style="background:#7B3FB2;color:#fff">ヒモ荒れ</span>' : ''; }
+  // 12/17: 頭の1着率で2つに分ける(2026年、学習に使っていないAI。頭が1着だったときの3連単、1〜6月／7〜12月)。
+  //   ヒモ荒れ(are) = 頭50〜60%・ヒモが横並び: 3千円以上 35%／32%、5千円以上 17%／13%、万舟 4.9%／3.5%、中央値 2,305円／2,040円(頭の1着 51%／52%)。1日4レースほど
+  //   ヒモ混戦(go かつ !are) = 頭60%以上・ヒモが横並び: 3千円以上 19%／21%、万舟 0.9%／1.2%、中央値 1,680円／1,620円 → 中穴止まり
+  //   (頭50%以上の全体は 3千円以上 17%、万舟 2.2%)
+  return {h:h, ph:ph, sd:sd, go:sd <= 0.158, are:sd <= 0.158 && ph < 0.6, post:post}; }
+function himoTag(R){ var X = himoOf(R); return X && X.go ? (X.are ? '<span class="tag" style="background:#7B3FB2;color:#fff">ヒモ荒れ</span>' : '<span class="tag" style="background:#E5DDF3;color:#5A2F8F">ヒモ混戦</span>') : ''; }
 function anaPage(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, A:anaOf(R)}; }).filter(function(z){ return z.A; });
   L.sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : a.R.dl > b.R.dl ? 1 : a.R.j - b.R.j; });
   var h = '<h2 class="sec">穴党の買い方: 人気なのに負けそうな艇を1着から外す(' + L.length + 'レース)</h2>'
@@ -408,10 +412,11 @@ function anaPage(){ var t = nowHM(), L = D.races.map(function(R){ return {R:R, A
     + '過去オッズ(114レースずつ)で 的中 <b>10%／17%</b>(1〜6月／7〜12月)。こういう艇は実際に人気ほど1着に来ません(人気41%→実際35%)。レースが少ないので、ぶれは大きいです。<br>'
     + '<span class="tag" style="background:#888;color:#fff">B 1号艇を1着から外す</span> 1号艇がA級なのにAIの1着率50%未満。1号艇を1着から外して(2・3着には残す)AIの確率の高い順に12点。過去オッズで 的中 <b>20%／31%</b>(1〜6月／7〜12月)。</p>';
   var HL = D.races.map(function(R){ return {R:R, X:himoOf(R)}; }).filter(function(z){ return z.X && z.X.go; })
-    .sort(function(a, b){ var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
-  h += '<h2 class="sec">頭は固いのにヒモが荒れそう(' + HL.length + 'レース)</h2><p class="note" style="padding-top:0">AIの1着率1位が50%以上で、残り5艇のAIの3着内率がそろっている(ばらつきが小さい上位2割)レース。'
-    + '2026年(1〜6月 3,420レース／7〜12月 2,888レース)で: 頭が1着のときの3連単の中央値 <b>1,690円／1,710円</b>(ふつうは1,250円)、頭1着で3,000円以上 14%／15%(ふつう12%)、'
-    + '頭は固定して、2・3着は広く。</p>';
+    .sort(function(a, b){ if (a.X.are != b.X.are) return a.X.are ? -1 : 1; var fa = (a.R.dl||'') < t, fb = (b.R.dl||'') < t; if (fa != fb) return fa ? 1 : -1; return a.R.dl < b.R.dl ? -1 : 1; });
+  h += '<h2 class="sec">ヒモ荒れ・ヒモ混戦(' + HL.length + 'レース)</h2><p class="note" style="padding-top:0">残り5艇のAIの3着内率がそろっている(ヒモが横並び)レース。頭の1着率で2つに分けています(2026年、頭が1着だったときの3連単。1〜6月／7〜12月)。<br>'
+    + '<span class="tag" style="background:#7B3FB2;color:#fff">ヒモ荒れ</span> 頭50〜60%: 3千円以上 <b>35%／32%</b>、5千円以上 17%／13%、万舟 4.9%／3.5%(頭の1着は 51%／52%)。通知します。<br>'
+    + '<span class="tag" style="background:#E5DDF3;color:#5A2F8F">ヒモ混戦</span> 頭60%以上: 3千円以上 19%／21%、万舟 0.9%／1.2%。ヒモは読みにくいが中穴止まり。<br>'
+    + '(頭50%以上の全体は 3千円以上17%、万舟2.2%)</p>';
   if (!HL.length) h += '<div class="empty">今のところありません(展示が終わると増えます)</div>';
   HL.forEach(function(z){ var R = z.R, X = z.X, past = (R.dl||'') < t;
     h += '<div class="box" style="margin:8px 0;' + (past ? 'opacity:.6' : '') + '"><a href="#j=' + R.j + '&r=' + R.r + '&t=ai"><b>' + (R.dl || '') + ' ' + R.v + ' ' + R.r + 'R</b></a> ' + (X.post ? '' : '<small>(展示前)</small>')
