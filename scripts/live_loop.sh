@@ -14,9 +14,15 @@ if python scripts/motor_pure_update.py site_repo/docs/boat && ! git diff --quiet
   git add snap/motor_pure.json && git commit -qm "モーター素質指数 $(TZ=Asia/Tokyo date +%m-%d)" && for i in 1 2 3; do git pull -q --rebase origin boat && git push -q origin HEAD:boat && break; sleep 5; done
 fi
 # 前日の結果ページ用(day_前日.json)がなければ一度だけ作る
-Y=$(TZ=Asia/Tokyo date -d yesterday +%F); T0=$(TZ=Asia/Tokyo date +%F)
-for DD in $Y $T0; do
-  if [ ! -f "site_repo/docs/boat/day_$DD.json" ] && python scripts/predict_day.py "$DD" "out_$DD" --fetch > log0.txt 2>&1; then
+# 12/18: 最終レース(ナイターの12R)の結果が入る前に翌日へ切り替わっていたため、結果が欠けている日(7日前まで)も作り直す
+T0=$(TZ=Asia/Tokyo date +%F)
+lack() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));sys.exit(0 if any(not R.get('res') for R in d.get('races',[])) else 1)" "$1" 2>/dev/null; }
+for k in 7 6 5 4 3 2 1 0; do
+  DD=$(TZ=Asia/Tokyo date -d "$k days ago" +%F); f="site_repo/docs/boat/day_$DD.json"
+  if [ -f "$f" ] && { [ "$DD" = "$T0" ] || ! lack "$f"; }; then continue; fi
+  [ ! -f "$f" ] && [ $k -gt 1 ] && continue
+  if python scripts/predict_day.py "$DD" "out_$DD" --fetch > log0.txt 2>&1; then
+    if [ -f "$f" ] && ! python3 -c "import json,sys;n=lambda p:sum(1 for R in json.load(open(p))['races'] if R.get('res'));sys.exit(0 if n(sys.argv[2])>n(sys.argv[1]) else 1)" "$f" "out_$DD/data.json"; then continue; fi   # 結果が増えたときだけ置き換える
     mkdir -p site_repo/docs/boat && cp "out_$DD/data.json" "site_repo/docs/boat/day_$DD.json"
     ( cd site_repo && git add docs/boat && git commit -qm "ボート結果 $DD" && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done )
   fi
