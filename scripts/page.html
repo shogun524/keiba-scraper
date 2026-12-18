@@ -322,7 +322,7 @@ var NOTI = {};
 function loadNoti(){ fetch('notified_' + D.date + '.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : {}; }).then(function(o){
     var ch = JSON.stringify(o || {}) != JSON.stringify(NOTI); NOTI = o || {}; if (ch && !document.getElementById('sheet').innerHTML) { var y = window.scrollY; route(); window.scrollTo(0, y); } }).catch(function(){}); }
 function notiOf(R){ var v = NOTI[R.j + '_' + R.r]; if (!v) return null; return v === 1 ? {t:'', L:[]} : v; }
-var NOTI_LB = [[/イン飛び/, 'イン飛び'], [/人気のA級/, 'A級が危ない'], [/穴党A/, '穴党A'], [/穴党B/, '穴党B'], [/AIでも新加速でも弱い/, '1号艇が弱い'], [/足・モーター/, 'SG足・モーター'], [/頭に来そう/, 'SG頭候補'], [/ヒモ荒れ/, 'ヒモ荒れ'], [/新加速/, '新加速']];
+var NOTI_LB = [[/信頼できる/, 'A級が信頼'], [/イン飛び/, 'イン飛び'], [/人気のA級/, 'A級が危ない'], [/穴党A/, '穴党A'], [/穴党B/, '穴党B'], [/AIでも新加速でも弱い/, '1号艇が弱い'], [/足・モーター/, 'SG足・モーター'], [/頭に来そう/, 'SG頭候補'], [/ヒモ荒れ/, 'ヒモ荒れ'], [/新加速/, '新加速']];
 function notiLabels(N){ var out = []; (N.L || []).forEach(function(l){ for (var i = 0; i < NOTI_LB.length; i++) if (NOTI_LB[i][0].test(l)) { if (out.indexOf(NOTI_LB[i][1]) < 0) out.push(NOTI_LB[i][1]); return; } }); return out; }
 function notiTag(R){ var N = notiOf(R); if (!N) return ''; return '<span class="tag" style="background:#111;color:#fff">🔔通知' + (N.t ? ' ' + N.t : '') + '</span>' + notiLabels(N).map(function(x){ return ' <span class="tag" style="background:#FFE7A3;color:#7A4B00">' + x + '</span>'; }).join(''); }
 function notiBox(R){ var N = notiOf(R); if (!N) return ''; return '<div style="margin:8px 16px 0;padding:10px 12px;border-radius:8px;background:#111;color:#fff"><b>🔔 ' + (N.t ? N.t + ' に' : '') + '通知を送ったレース</b>'
@@ -367,6 +367,21 @@ function in1Of(R){ if (R.boats.some(function(x){ return x.ab && x.b == 1; })) re
   var ksTop = false; if (favLose) { try { var KL = ksOf(R); if (KL) { var ko = KL.filter(function(o){ return o.x.b == fb.b; })[0]; ksTop = !!(ko && ko.rk == 1); } } catch (e) {} }
   if (ksTop) favLose = false;
   return {b:b, p:p, weak:weak, q:q, o1:o1, fav1:fav1, over:over, fb:fb, fp:fp, favLose:favLose, fo:o && o[String(fb.b)], fm:MK ? MK.w[fb.b] : null}; }
+// 12/18: 信頼できる人気のA級(2〜6号艇)。3連単の1着人気が2位以内のA級で、
+//   (1) 展示後AIの3着内率が、3連単から見た3着内の人気より5ポイント以上高い (2) sum(展示+周回+まわり足+直線)が1位 か 直線が1位
+//   2026年(学習に使っていない・3連単オッズのある約6,600レース): 1〜6月 213艇 3着内 81.2%(人気 73.4%)・1着 30.5%(人気 24.7%)
+//                                                            7〜12月 193艇 3着内 81.9%(人気 73.1%)・1着 34.2%(人気 26.6%)
+//   (1)だけだと 77.3%／78.1%(人気 70.6%／70.8%)。条件は1〜6月で決め、7〜12月で確かめた
+function trustOf(R){ var MK = mktOf(R); if (!MK) return null; var B = R.boats.filter(function(x){ return !x.ab; });
+  if (!B.every(function(x){ return x.q3 != null; })) return null;
+  var ks = Object.keys(MK.w).sort(function(a, b){ return MK.w[b] - MK.w[a]; }), top2 = ks.slice(0, 2);
+  var rk = function(x, f, asc){ var v = f(x); if (v == null) return null; return 1 + B.filter(function(y){ var u = f(y); return u != null && (asc ? u < v : u > v); }).length; };
+  var out = [];
+  B.forEach(function(x){ if (x.b == 1 || !/^A/.test(x.cls || '') || top2.indexOf(String(x.b)) < 0) return;
+    var m3 = MK.t3[x.b]; if (m3 == null) return; var d = x.q3 - m3;
+    var sr = rk(x, function(y){ return y.sr; }, true), sm = rk(x, function(y){ return y.sv; }, false);
+    if (d >= 0.05 && (sr == 1 || sm == 1)) out.push({x:x, q3:x.q3, m3:m3, mw:MK.w[x.b], qw:x.qw, why:(sm == 1 ? 'sum1位' : '') + (sm == 1 && sr == 1 ? '・' : '') + (sr == 1 ? '直線1位' : '')}); });
+  return out.length ? out : null; }
 function mktOf(R){ var o = R.od && R.od['3t']; if (!o || Object.keys(o).length < 60) return null; var w = {}, t3 = {}, S = 0;
   Object.keys(o).forEach(function(k){ var v = Array.isArray(o[k]) ? o[k][0] : o[k]; if (!(v > 0)) return; var c = k.split('-'), q = 1 / v; S += q; w[c[0]] = (w[c[0]] || 0) + q; c.forEach(function(x){ t3[x] = (t3[x] || 0) + q; }); });
   if (!S) return null; Object.keys(w).forEach(function(k){ w[k] /= S; }); Object.keys(t3).forEach(function(k){ t3[k] /= S; }); return {w:w, t3:t3}; }

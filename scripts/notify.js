@@ -8,7 +8,7 @@ const src = fs.readFileSync(html, 'utf8').split('<script>').slice(1).map(s => s.
 global.D = JSON.parse(fs.readFileSync(dataf, 'utf8'));
 var JC = {}, S = {}, ENT = {}, CACHE = {};
 const fn = n => { const i = src.indexOf('function ' + n + '('); if (i < 0) return ''; let d = 0, j = src.indexOf('{', i); for (;; j++) { if (src[j] == '{') d++; if (src[j] == '}') { d--; if (!d) break; } } return src.slice(i, j + 1); };
-eval(['W', 'joint', 'probs', 'oddsOf', 'mktOf', 'anaPick', 'anaOf', 'in1Of', 'pct', 'ksOf', 'ksWeakOf', 'isSG', 'headOf', 'ashiOf', 'himoOf'].map(fn).join('\n'));
+eval(['W', 'joint', 'probs', 'oddsOf', 'mktOf', 'anaPick', 'anaOf', 'in1Of', 'pct', 'ksOf', 'ksWeakOf', 'isSG', 'headOf', 'ashiOf', 'himoOf', 'trustOf'].map(fn).join('\n'));
 let sent = {}; try { sent = JSON.parse(fs.readFileSync(statef, 'utf8')); } catch (e) {}
 const now = new Date(Date.now() + 9 * 3600e3), nm = now.getUTCHours() * 60 + now.getUTCMinutes();
 const URL = 'https://shogun524.github.io/keiba-scraper/boat/';
@@ -18,7 +18,7 @@ const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o));
     if (!R.dl) continue; const [h, m] = R.dl.split(':').map(Number), left = h * 60 + m - nm;
     if (left <= 0 || left > 10) continue;
     const key = R.j + '_' + R.r; if (sent[key]) continue;
-    let I = null, A = null, KW = null; try { I = in1Of(R); } catch (e) {} try { A = anaOf(R); } catch (e) {} try { KW = ksWeakOf(R); } catch (e) {} let HD = null; try { HD = headOf(R); } catch (e) {} let AS = null; try { AS = ashiOf(R); } catch (e) {} let HM = null; try { HM = himoOf(R); } catch (e) {}
+    let I = null, A = null, KW = null; try { I = in1Of(R); } catch (e) {} try { A = anaOf(R); } catch (e) {} try { KW = ksWeakOf(R); } catch (e) {} let HD = null; try { HD = headOf(R); } catch (e) {} let AS = null; try { AS = ashiOf(R); } catch (e) {} let HM = null; try { HM = himoOf(R); } catch (e) {} let TR = null; try { TR = trustOf(R); } catch (e) {}
     const L = [];
     if (I && I.weak) L.push(`⚠イン飛びそう: 1号艇 ${I.b.nm}(${I.b.cls}) 1号艇での1着率${pct(I.b.rbw, 0)} AI${pct(I.p, 0)}`);
     if (I && I.favLose) L.push(`⚠人気のA級が負けそう: ${I.fb.b}号艇 ${I.fb.nm}(${I.fb.cls}) 負ける見込み${pct(1 - I.fp, 0)}`);
@@ -29,6 +29,8 @@ const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o));
     // 12/16: 頭は固いのにヒモが荒れそう(展示後AIで頭の艇の1着率50%以上、残り5艇の3着内率がそろっている)。2・3着は広く
     // 12/17: 頭50〜60%のときだけ(頭が1着なら3連単3千円以上 35%／32%、万舟 4.9%／3.5%)。頭60%以上のヒモ混戦は中穴止まりなので送らない
     if (HM && HM.are && HM.post) L.push(`🔀ヒモ荒れ: 頭${HM.h.b}号艇 ${HM.h.nm || ''} ${pct(HM.ph, 0)}、ヒモが横並び → 頭が来れば3千円以上が3回に1回`);
+    // 12/18: 信頼できる人気のA級(2〜6号艇)。2026年 3着内 81%(人気 73%)・1着 31〜34%(人気 25〜27%)
+    if (TR) TR.forEach(o => L.push(`✅信頼できる人気のA級: ${o.x.b}号艇 ${o.x.nm}(${o.x.cls}) ${o.why} AIの3着内${pct(o.q3, 0)}(人気${pct(o.m3, 0)})・1着${pct(o.qw, 0)}(人気${pct(o.mw, 0)})`));
     if (!L.length) continue;
     // 12/17: 送った時刻と中身も残す(サイトのレースに「通知」のラベルを出すため。notified_<日付>.json をサイトにも置く)
     sent[key] = {t: String(now.getUTCHours()).padStart(2, '0') + ':' + String(now.getUTCMinutes()).padStart(2, '0'), L: L}; fs.writeFileSync(statef, JSON.stringify(sent));
