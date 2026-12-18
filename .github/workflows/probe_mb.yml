@@ -1,0 +1,13 @@
+name: probe_mb
+on:
+  push:
+    branches: [boat]
+    paths: [probe_mb.txt]
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for u in https://www1.mbrace.or.jp/od2/B/202612/b261218.lzh https://www1.mbrace.or.jp/od2/B/202612/b261217.lzh https://www1.mbrace.or.jp/od2/K/202612/k261217.lzh https://www.boatrace.jp/owpc/pc/race/index; do
+            curl -sL -o /tmp/x -w "%{http_code} %{size_download} $u\n" --max-time 30 -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120" "$u"; head -c 200 /tmp/x | od -c | head -3; done
+          curl -s https://api.ipify.org; echo
