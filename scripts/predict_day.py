@@ -592,6 +592,25 @@ _T0 = [time.time()]
 def tick(nm):
     t = time.time(); print(f"TIME {nm} {t - _T0[0]:.1f}s", flush=True); _T0[0] = t
 
+def absent_map(day):
+    """12/18: 欠場した艇。3連単のオッズ(live/odds_<日>.json、前の回に取ったもの)に、その艇が入る組が1つも無ければ欠場とみなす。
+    {(場, R): {艇番, ...}}。欠場が分かったレースは、その艇を除いて(5艇などで)AIを予想し直す"""
+    out = {}
+    try:
+        cache = json.load(open(f"live/odds_{day:%Y%m%d}.json"))
+    except Exception:  # noqa: BLE001
+        return out
+    for k, od in cache.items():
+        t3 = (od or {}).get("3t") or {}
+        if len(t3) < 20: continue
+        seen = set()
+        for c, v in t3.items():
+            if v: seen.update(int(x) for x in c.split("-"))
+        ab = set(range(1, 7)) - seen
+        if 1 <= len(ab) <= 2:
+            j, r = map(int, k.split("_")); out[(j, r)] = ab
+    return out
+
 def main():
     day = dt.date.fromisoformat(sys.argv[1]); out = sys.argv[2] if len(sys.argv) > 2 else "site/boat"
     fetch = "--fetch" in sys.argv
@@ -603,6 +622,11 @@ def main():
     DL = deadlines_live(df, day, fetch); tick("締切")   # 当日の正しい締切時刻で上書き
     if DL:
         df["deadline"] = [DL.get((int(j), int(r)), d) for j, r, d in zip(df["jcd"], df["rno"], df["deadline"])]
+    # 12/18: 欠場した艇を除いてから、レースの中での順位・差などを作り、AIを予想する(欠場艇はサイトに「欠場」として残す)
+    AB = absent_map(day)
+    ab_mask = np.array([int(b) in AB.get((int(j), int(r)), ()) for j, r, b in zip(df["jcd"], df["rno"], df["boat"])], dtype=bool)
+    DF_AB = df[ab_mask].copy(); df = df[~ab_mask].copy()
+    if len(DF_AB): print("欠場:", sorted((int(j), int(r), int(b)) for j, r, b in zip(DF_AB["jcd"], DF_AB["rno"], DF_AB["boat"])))
     df = attach_snap(df)
     from features import add_grade
     HOLD0 = holding(day, fetch); tick("開催")
@@ -763,6 +787,12 @@ def main():
                               ys=(((YS.get(str(int(r["jcd"]))) or {}).get("r") or {}).get(str(int(r["toban"]))) if r.get("toban") == r.get("toban") else None),
                               fn=(int(r["f_now"]) if r.get("f_now") == r.get("f_now") and r.get("f_now") else None), sp=f("st_pred", 3),
                               ga=(f("rg_alert", 3) if (r.get("rg_alert_n") or 0) >= 5 else None), gn=(int(r["rg_alert_n"]) if (r.get("rg_alert_n") or 0) >= 5 else None), kp=(None if pd.isna(r.get("k_逃げ")) else [round(float(r["k_" + c]), 4) for c in ("逃げ", "差し", "まくり", "まくり差し", "抜き")])))
+        # 12/18: 欠場艇はAIの数字を0にして残す(ページの並びを6艇のままにするため)
+        for _, r in DF_AB[(DF_AB["jcd"].astype(int) == int(jcd)) & (DF_AB["rno"].astype(int) == int(rno))].iterrows():
+            z0 = 0.0 if any(x.get("qw") is not None for x in boats) else None
+            boats.append(dict(b=int(r["boat"]), nm=str(r["name"]) + "(欠場)", cls=r["cls"], age=int(r["age"]), br=r["branch"], tb=int(r["toban"]), ab=1,
+                              pw=0.0, p2=0.0, p3=0.0, qw=z0, q2=z0, q3=z0))
+        boats.sort(key=lambda x: x["b"])
         pw = {x["b"]: x["pw"] for x in boats}; qw = {x["b"]: x["qw"] for x in boats if x["qw"] is not None}
         _lk = tuple(r0[k] for k in KEY); _ld = LD.get(_lk) or {}
         races.append(dict(j=int(jcd), v=NAME[int(jcd)], r=int(rno), ld={str(w): {str(b): v for b, v in d.items()} for w, d in _ld.items()}, dl=r0.get("deadline"), cl=r0.get("race_class"), ti=r0.get("title"),

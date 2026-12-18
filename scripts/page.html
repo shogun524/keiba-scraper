@@ -317,6 +317,7 @@ function manOf(R){ var o = R.od && R.od['3t']; if (!o || Object.keys(o).length <
   L.sort(function(a,b){ return a[0]-b[0]; }); var c = 0, q = null; for (var i = 0; i < L.length; i++) { c += L[i][1] / (tot || 1); if (c >= 0.5) { q = L[i][0]; break; } }
   return {man:m / (tot || 1), q50:q ? Math.round(q/10)*10 : R.q50, src:'オッズ込み'}; }
 // 12/17: 通知を送ったレースのラベル。notified_<日付>.json(ライブの通知の記録)を読む。届いた通知と同じ中身を出す
+// 12/18: 欠場艇(ab:1)はAIの数字を0にしてある。1号艇が欠場のレースは「危ない1号艇」系の判定を出さない
 var NOTI = {};
 function loadNoti(){ fetch('notified_' + D.date + '.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : {}; }).then(function(o){
     var ch = JSON.stringify(o || {}) != JSON.stringify(NOTI); NOTI = o || {}; if (ch && !document.getElementById('sheet').innerHTML) { var y = window.scrollY; route(); window.scrollTo(0, y); } }).catch(function(){}); }
@@ -349,7 +350,7 @@ function topPage(){
   document.getElementById('app').innerHTML = h; }
 // 12/12: 危ない1号艇。(1) A級なのに1号艇での1着率(2022年からのその選手の1号艇の成績・10走以上)が50%未満
 //   2026年(学習に使っていない): A級の1号艇は全体で1着68%なのに、これに当たる1号艇は1〜6月51.3%・7〜12月52.4%しか1着にならない(A級1号艇の8.5%・1日7〜8レース)
-function in1Of(R){ var b = R.boats.filter(function(x){ return x.b == 1; })[0]; if (!b) return null; var w = W(R), p = w[1];
+function in1Of(R){ if (R.boats.some(function(x){ return x.ab && x.b == 1; })) return null; var b = R.boats.filter(function(x){ return x.b == 1; })[0]; if (!b) return null; var w = W(R), p = w[1];
   // 12/17: AIの1号艇1着率が50%未満のときだけ。AIが選手の1号艇での1着率より高いときは、ふつうに逃げていた
   //   (2026年、この条件の中で AI60〜70% → 実際 65.5%／66.4%。AI40%以下 → 34.1%／32.4%、AI40〜50% → 42.2%／49.9%。1〜6月／7〜12月)
   var weak = /^A/.test(b.cls || '') && b.rbw != null && (b.rbn || 0) >= 10 && b.rbw < 0.5 && p != null && p < 0.5;
@@ -447,7 +448,7 @@ function in1Res(R){ var X = R.res; if (!X || !X.order || !X.order[0]) return '-'
 // 12/14: 1号艇のAIの1着率が高くなく(40%未満)、新加速(エンジンパワー)でも1位でないレース。展示が終わってから。
 //   2026年(学習に使っていないAI): 1〜6月 5,364レース・7〜12月 4,799レースで、1号艇の1着は 26.5%・26.7%(ふつう55%)、万舟 18.2%・17.9%(ふつう16%)、3連単の中央値 3,600円・3,490円(ふつう2,450円)。
 //   ただしAIの1着率が40%未満なら、新加速が1位かどうかで1号艇の1着はほとんど変わらない(26.5%→26.5%)。新加速は確認用
-function ksWeakOf(R){ if (!R.boats.some(function(x){ return x.qw != null; })) return null; var L = ksOf(R); if (!L) return null;
+function ksWeakOf(R){ if (R.boats.some(function(x){ return x.ab && x.b == 1; })) return null;  if (!R.boats.some(function(x){ return x.qw != null; })) return null; var L = ksOf(R); if (!L) return null;
   var w = W(R, 'post'), s = 0; R.boats.forEach(function(x){ s += w[x.b] || 0; }); var p1 = (w[1] || 0) / (s || 1);
   var o1 = L.filter(function(o){ return o.x.b == 1; })[0], top = L.filter(function(o){ return o.rk == 1; })[0]; if (!o1 || !top) return null;
   // 12/15: 1号艇がA級か、3連単で1着の人気が1位のときだけ(強い・人気の1号艇が弱いときに意味がある)。
@@ -461,7 +462,7 @@ function ksWeakOf(R){ if (!R.boats.some(function(x){ return x.qw != null; })) re
 // 12/14: SG・G1に限って、2〜6号艇が頭に来そうなレース。展示後AIで 1号艇の1着率55%未満 かつ 2〜6号艇で一番の艇の1着率25%以上。
 //   2026年の本物のSG・G1 43開催(2,794レース、学習に使っていないAI)で 89レース: 1号艇が負けた75%(ふつう35%)、その艇が1着 45%／45%(1〜6月／7〜12月)、
 //   その艇の単勝の回収 137%／113%、その艇から2連単5点 125%／118%、3連単20点 111%／109%。前の条件(60%未満・20%以上)は290レースで単勝94%だったのでやめた。
-function headOf(R){ if (!isSG(R) || !R.boats.some(function(x){ return x.qw != null; })) return null;
+function headOf(R){ if (R.boats.some(function(x){ return x.ab && x.b == 1; })) return null; if (!isSG(R) || !R.boats.some(function(x){ return x.qw != null; })) return null;
   var w = W(R, 'post'), s = 0; R.boats.forEach(function(x){ s += w[x.b] || 0; }); if (!s) return null;
   var p1 = (w[1] || 0) / s, o = R.boats.filter(function(x){ return x.b != 1; }).sort(function(a, b){ return (w[b.b] || 0) - (w[a.b] || 0); }), h = o[0], ph = (w[h.b] || 0) / s;
   return p1 < 0.55 && ph >= 0.25 ? {p1:p1, h:h, ph:ph} : null; }
@@ -470,7 +471,7 @@ function headOf(R){ if (!isSG(R) || !R.boats.some(function(x){ return x.qw != nu
 //   まわり足がレース平均より0.05秒以上遅い / sumがレース平均より0.091以下しか良くない / 新加速が60.3以下
 //   境目は1〜6月で決め、7〜12月で確認: 160レース、1号艇が負けた53%(AIの予想44%)。1〜6月は210レースで50%(AIの予想42%)。
 //   一般戦ではAIの予想とずれがなかったのでSG・G1だけ。
-function ashiOf(R){ if (!isSG(R) || !R.boats.some(function(x){ return x.tj != null; })) return null;
+function ashiOf(R){ if (R.boats.some(function(x){ return x.ab && x.b == 1; })) return null; if (!isSG(R) || !R.boats.some(function(x){ return x.tj != null; })) return null;
   var B = R.boats, b1 = B.filter(function(x){ return x.b == 1; })[0]; if (!b1 || b1.tj == null) return null;
   var avg = function(k){ var v = B.map(function(x){ return x[k]; }).filter(function(v){ return v != null; }); return v.length >= 3 ? v.reduce(function(a, c){ return a + c; }, 0) / v.length : null; };
   var F = [], n = 0;
