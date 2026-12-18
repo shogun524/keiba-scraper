@@ -4,6 +4,11 @@ set -u
 START=$(date +%s); LASTPUSH=0
 git config --global user.name "github-actions[bot]"; git config --global user.email "github-actions[bot]@users.noreply.github.com"
 git clone -q --depth 1 -b main "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site_repo
+# 12/18: その日の番組表(mbraceのB)は取れないことがあるので、取れたら boat ブランチに保存して、起動し直したときも使えるようにする
+save_b() { local f="raw/B/$(TZ=Asia/Tokyo date +%Y)/b$(TZ=Asia/Tokyo date +%y%m%d).lzh"
+  if [ -f "$f" ] && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+    git add "$f" && git commit -qm "番組表 $(TZ=Asia/Tokyo date +%m-%d)" && for i in 1 2 3; do git pull -q --rebase origin boat && git push -q origin HEAD:boat && break; sleep 5; done
+  fi; }
 # 12/14: モーターの素質指数に、前日までのまだ足していない日を足す(サイトの day_*.json から)。変わったら boat ブランチに保存
 if python scripts/motor_pure_update.py site_repo/docs/boat && ! git diff --quiet -- snap/motor_pure.json; then
   git add snap/motor_pure.json && git commit -qm "モーター素質指数 $(TZ=Asia/Tokyo date +%m-%d)" && for i in 1 2 3; do git pull -q --rebase origin boat && git push -q origin HEAD:boat && break; sleep 5; done
@@ -24,6 +29,7 @@ while [ $(( $(date +%s) - START )) -lt 20400 ]; do
   D=$(python scripts/pick_day.py 2>/dev/null | tail -1)
   if [ "$H" -ge 0 ] && [ "$H" -lt 7 ] && [ "$H" != "00" ]; then sleep 600; continue; fi   # 深夜は休み
   if BOAT_SITE=site_repo/docs/boat python scripts/predict_day.py "$D" out_site --fetch > log.txt 2>&1; then
+    save_b
     tail -1 log.txt; grep -h "^TIME" log.txt | tr '\n' ' '; echo
     # 12/13: 締切10分前の通知(ntfy のトピック boatai-a81cd01be9)。イン飛びそう・人気のA級が負けそう・穴党A/Bのレースを全部送る。
     #        通知が詰まっても予測を止めないよう、20秒で打ち切る
