@@ -18,6 +18,8 @@ const post = (o) => new Promise(r => { const b = Buffer.from(JSON.stringify(o));
     if (!R.dl) continue; const [h, m] = R.dl.split(':').map(Number), left = h * 60 + m - nm;
     if (left <= 0 || left > 10) continue;
     const key = R.j + '_' + R.r; if (sent[key]) continue;
+    // 12/19: 展示タイムは出たのに展示後AIがまだ(オリ展待ち)なら、締切4分前までは待つ(AIの数字がオリ展で変わるため)
+    if (left > 4 && R.boats.some(b => b.tj != null) && R.boats.every(b => b.qw == null)) continue;
     let I = null, A = null, KW = null; try { I = in1Of(R); } catch (e) {} try { A = anaOf(R); } catch (e) {} try { KW = ksWeakOf(R); } catch (e) {} let HD = null; try { HD = headOf(R); } catch (e) {} let AS = null; try { AS = ashiOf(R); } catch (e) {} let HM = null; try { HM = himoOf(R); } catch (e) {} let TR = null; try { TR = trustOf(R); } catch (e) {}
     const L = [];
     if (I && I.weak) L.push(`⚠イン飛びそう: 1号艇 ${I.b.nm}(${I.b.cls}) 1号艇での1着率${pct(I.b.rbw, 0)} AI${pct(I.p, 0)}`);

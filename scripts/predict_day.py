@@ -611,6 +611,19 @@ def absent_map(day):
             j, r = map(int, k.split("_")); out[(j, r)] = ab
     return out
 
+def post_ready(df, day):
+    """12/19: 展示後AIに切り替えるレース。展示タイムだけでは出さず、オリ展(まわり足)も5艇以上そろってから。
+    江戸川(3)はオリ展がないので展示タイムだけで出す。オリ展が来ないまま締切3分前になったら、展示タイムだけで出す"""
+    tj = df.groupby(KEY)["tenji"].transform(lambda x: x.notna().sum() >= 5)
+    ot = df.groupby(KEY)["ori_turn"].transform(lambda x: x.notna().sum() >= 5) if "ori_turn" in df else pd.Series(False, index=df.index)
+    now = dt.datetime.now(JST)
+    def late(dl):
+        try: return now >= dt.datetime.combine(day, dt.time(*map(int, str(dl).split(":"))), JST) - dt.timedelta(minutes=3)
+        except Exception: return True
+    lt = df["deadline"].map(late) if (day == now.date() and "deadline" in df) else pd.Series(True, index=df.index)
+    J = df["jcd_i"] if "jcd_i" in df else df["jcd"]
+    return tj & (ot | (pd.Series(np.asarray(J, dtype=int), index=df.index) == 3) | lt)
+
 def main():
     day = dt.date.fromisoformat(sys.argv[1]); out = sys.argv[2] if len(sys.argv) > 2 else "site/boat"
     fetch = "--fetch" in sys.argv
@@ -669,7 +682,7 @@ def main():
         df = df.merge(KD.rename(columns={"jcd": "_j"}), on=["_j", "toban"], how="left").drop(columns="_j")
     except Exception as e:  # noqa: BLE001
         print("[WARN] 勝負駆け:", e)
-    has = df.groupby(KEY)["tenji"].transform(lambda x: x.notna().sum() >= 5)
+    has = post_ready(df, day)
     d2 = df[has].copy()
     if len(d2):
         pm = M("post")
@@ -738,7 +751,7 @@ def main():
         for c in KF["post"]:
             if c not in df: df[c] = np.nan
         kz = np.zeros((len(df), 5))
-        hp = df.groupby(KEY)["tenji"].transform(lambda x: x.notna().sum() >= 5).fillna(False).values.astype(bool)
+        hp = post_ready(df, day).fillna(False).values.astype(bool)
         for nm, sel in (("pre", ~hp), ("post", hp)):
             if sel.sum():
                 kz[sel] = lgb.Booster(model_file=f"models/kim_{nm}.txt").predict(df.loc[sel, KF[nm]])[:, 1:]
