@@ -6,7 +6,7 @@ git config --global user.name "github-actions[bot]"; git config --global user.em
 git clone -q --depth 1 -b main "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site_repo
 # 12/18: その日の番組表(mbraceのB)は取れないことがあるので、取れたら boat ブランチに保存して、起動し直したときも使えるようにする
 save_b() { local f="raw/B/$(TZ=Asia/Tokyo date +%Y)/b$(TZ=Asia/Tokyo date +%y%m%d).lzh"
-  if [ -f "$f" ] && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+  if [ -f "$f" ] && { ! git ls-files --error-unmatch "$f" >/dev/null 2>&1 || ! git diff --quiet -- "$f"; }; then   # 12/19: 取り直して場が増えたときも保存
     git add "$f" && git commit -qm "番組表 $(TZ=Asia/Tokyo date +%m-%d)" && for i in 1 2 3; do git pull -q --rebase origin boat && git push -q origin HEAD:boat && break; sleep 5; done
   fi; }
 # 12/14: モーターの素質指数に、前日までのまだ足していない日を足す(サイトの day_*.json から)。変わったら boat ブランチに保存

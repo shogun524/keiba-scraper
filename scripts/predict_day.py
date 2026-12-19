@@ -46,11 +46,20 @@ def mb_get(url, timeout=40):
 def program(day):
     os.makedirs("live", exist_ok=True)
     p = f"raw/B/{day:%Y}/b{day:%y%m%d}.lzh"
-    if not os.path.exists(p):
+    # 12/19: GPのように前日の結果で番組が決まる場は「この場のデータ更新は、いましばらくお待ちください」のまま出ることがある
+    #   (大村が丸ごと抜けた)。そういう場があるあいだは5分おきに取り直し、場が増えたら置き換える
+    nv = lambda path: len({r["jcd"] for r in parse_b(read(path), "")})
+    wait = lambda path: "いましばらくお待ちください" in read(path)
+    if not os.path.exists(p) or (wait(p) and time.time() - os.path.getmtime(p) > 300):
         url = f"https://www1.mbrace.or.jp/od2/B/{day:%Y%m}/b{day:%y%m%d}.lzh"
         b = mb_get(url)
-        if not b or len(b) < 100 or b[:2] == b"<!": raise SystemExit(f"番組表がまだ出ていません: {url}")
-        os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
+        if not b or len(b) < 100 or b[:2] == b"<!":
+            if not os.path.exists(p): raise SystemExit(f"番組表がまだ出ていません: {url}")
+            os.utime(p)
+        else:
+            os.makedirs(os.path.dirname(p), exist_ok=True); tmp = p + ".new"; open(tmp, "wb").write(b)
+            if not os.path.exists(p) or nv(tmp) > nv(p): os.replace(tmp, p); print("番組表を取り直しました", nv(p), "場")
+            else: os.remove(tmp); os.utime(p)
     return pd.DataFrame(parse_b(read(p), f"{day:%Y%m%d}"))
 
 def yosen_live(day, prog):
